@@ -331,10 +331,71 @@ export default function Home() {
     const numValue = value === '' ? null : parseFloat(value);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
+    
+    // מעדכן את המסך בדאשבורד
     setHealthMetrics((prev: any) => ({ ...prev, [field]: value }));
-    if (healthMetrics.id) { await supabase.from('health_metrics').update({ [field]: numValue }).eq('id', healthMetrics.id); } 
-    else { const { data } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, [field]: numValue }]).select().single(); if (data) setHealthMetrics((prev: any) => ({ ...prev, id: data.id })); }
+    
+    // שומר לטבלת המדדים הבריאותיים (Health Metrics)
+    if (healthMetrics.id) { 
+      await supabase.from('health_metrics').update({ [field]: numValue }).eq('id', healthMetrics.id); 
+    } else { 
+      const { data } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, [field]: numValue }]).select().single(); 
+      if (data) setHealthMetrics((prev: any) => ({ ...prev, id: data.id })); 
+    }
+
+    // 🚀 --- התוספת החדשה: סנכרון לפרופיל וחישוב מחדש של הקלוריות ---
+    if (field === 'weight' && numValue) {
+       // 1. קודם כל, מעדכנים את המשקל נטו בפרופיל
+       await supabase.from('user_profiles').update({ weight: numValue }).eq('id', user.id);
+       
+       // 2. מושכים את שאר נתוני הפרופיל כדי שנוכל לחשב קלוריות מחדש למשקל החדש!
+       const { data: profile } = await supabase.from('user_profiles').select('*').eq('id', user.id).single();
+       if (profile && profile.height && profile.age) {
+          const w = numValue;
+          const h = profile.height;
+          const a = profile.age;
+          const gender = profile.gender || 'male';
+          const activityLevel = profile.activity_level || 1;
+          const weightGoal = profile.weight_goal || 'maintain';
+          const kgPerMonth = profile.kg_per_month || 0;
+
+          // חישוב BMR
+          let bmr = (10 * w) + (6.25 * h) - (5 * a);
+          bmr += gender === 'male' ? 5 : -161;
+          
+          // הכפלה ברמת פעילות
+          const multipliers: Record<number, number> = { 1: 1.2, 2: 1.375, 3: 1.55, 4: 1.725, 5: 1.9 };
+          let dailyCalories = bmr * (multipliers[activityLevel] || 1.2);
+          
+          // שינוי לפי מטרה
+          const dailyCalorieDiff = (kgPerMonth * 7700) / 30;
+          if (weightGoal === 'lose') dailyCalories -= dailyCalorieDiff;
+          if (weightGoal === 'gain') dailyCalories += dailyCalorieDiff;
+          if (dailyCalories < 1200) dailyCalories = 1200;
+
+          // חלוקת אבות המזון
+          const protein = w * 2.2;
+          const fat = (dailyCalories * 0.25) / 9;
+          const carbs = (dailyCalories - (protein * 4) - (fat * 9)) / 4;
+
+          // מעדכן סופית את כל היעדים בטבלת הפרופיל
+          await supabase.from('user_profiles').update({
+             target_calories: Math.round(dailyCalories),
+             target_protein: Math.round(protein),
+             target_carbs: Math.round(carbs)
+          }).eq('id', user.id);
+
+          // מעדכן את היעדים באותו רגע גם על המסך של הדאשבורד בלי צורך ברענון!
+          setNutritionGoals({
+            calories: Math.round(dailyCalories),
+            protein: Math.round(protein),
+            carbs: Math.round(carbs),
+            fat: Math.round(fat)
+          });
+       }
+    }
   };
+  
   const saveSleepQuality = async (rating: number) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
@@ -777,19 +838,18 @@ export default function Home() {
         const weeklySleepPromise = supabase.from('health_metrics').select('sleep_hours').gte('date', startOfWeek.toISOString().split('T')[0]).lte('date', endOfWeek.toISOString().split('T')[0]).not('sleep_hours', 'is', null);
 
         const { data: { user } } = await supabase.auth.getUser();
-        const nutritionGoalsPromise = user ? supabase.from('user_nutrition_goals').select('*').eq('user_id', user.id).in('date_key', ['permanent', selectedDate]) : Promise.resolve({data: null});
-
+        const profilePromise = user ? supabase.from('user_profiles').select('*').eq('id', user.id).single() : Promise.resolve({data: null});
         const [ 
           { data: tasksData }, { data: todosData }, { data: eventsData }, 
           { data: gratitudeData }, { data: healthData }, { data: prevWeightData }, { data: weekData },
           { data: routineData }, { data: nightData }, { data: badHabitsData }, { data: advHabitsData }, { data: advLogsData },
-          { data: workoutsData }, { data: nLogsData }, { data: nGoalsData }, { data: plannedData },
+          { data: workoutsData }, { data: nLogsData }, { data: profileData }, { data: plannedData },
           { data: journalData }, { data: aiSumData }
         ] = await Promise.all([
           tasksPromise, todosPromise, eventsPromise, 
           gratitudePromise, healthPromise, previousWeightPromise, weeklySleepPromise,
           routinePromise, nightRoutinePromise, habitsPromise, advHabitsPromise, advLogsPromise,
-          workoutsPromise, nutritionLogsPromise, nutritionGoalsPromise, plannedPromise,
+          workoutsPromise, nutritionLogsPromise, profilePromise, plannedPromise,
           journalPromise, aiSummaryPromise
         ]);
 
@@ -819,12 +879,14 @@ export default function Home() {
         if (workoutsData) setWorkouts(workoutsData);
         if (nLogsData) setNutritionLogs(nLogsData);
         
-        let cGoals = { calories: 3500, protein: 175, carbs: 525, fat: 85 };
-        if (nGoalsData && nGoalsData.length > 0) {
-           const perm = nGoalsData.find((g:any) => g.date_key === 'permanent');
-           const today = nGoalsData.find((g:any) => g.date_key === selectedDate);
-           if (perm) cGoals = { ...cGoals, ...perm };
-           if (today) cGoals = { ...cGoals, ...today };
+        let cGoals = { calories: 2000, protein: 150, carbs: 200, fat: 70 };
+        if (profileData) {
+           cGoals = {
+             calories: profileData.target_calories || 2000,
+             protein: profileData.target_protein || 150,
+             carbs: profileData.target_carbs || 200,
+             fat: Math.round(((profileData.target_calories || 2000) - ((profileData.target_protein || 150) * 4) - ((profileData.target_carbs || 200) * 4)) / 9)
+           };
         }
         setNutritionGoals(cGoals);
         if (plannedData) setPlannedWorkouts(plannedData); else setPlannedWorkouts([]);

@@ -37,11 +37,7 @@ function NutritionContent() {
   };
 
   // --- States ---
-  // ברירת מחדל מאופסת כדי לראות אם יש משיכה אמיתית מ-Supabase
-  const [goals, setGoals] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
-  const [isGoalsModalOpen, setIsGoalsModalOpen] = useState(false);
-  const [editGoals, setEditGoals] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
-
+  const [goals, setGoals] = useState({ calories: 2000, protein: 150, carbs: 200, fat: 70 });
   const [logs, setLogs] = useState<any[]>([]);
   const [dailyScore, setDailyScore] = useState(0);
   
@@ -69,35 +65,35 @@ function NutritionContent() {
       setIsLoading(true);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { router.push('/login'); return; }
-      if (user) {
-        const logsPromise = supabase.from('nutrition_logs').select('*').eq('user_id', user.id).eq('date', selectedDate).order('created_at', { ascending: false });
-        // פה הוא מחפש את התגית "permanent" שיצרנו הרגע בהרשמה!
-        const goalsPromise = supabase.from('user_nutrition_goals').select('*').eq('user_id', user.id).in('date_key', ['permanent', selectedDate]);
-        const summaryPromise = supabase.from('nutrition_summaries').select('score, summary_text').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
-        
-        const [{data: logsData}, {data: goalsData}, {data: summaryData}] = await Promise.all([logsPromise, goalsPromise, summaryPromise]);
-        
-        if (logsData) setLogs(logsData);
-        
-        if (summaryData) {
-           setDailyScore(Number(summaryData.score) || 0);
-           setDailySummary(summaryData.summary_text || "");
-        } else {
-           setDailyScore(0);
-           setDailySummary("");
-        }
-        
-        // הגדרת יעדים מהמסד נתונים
-        let currentGoals = { calories: 2000, protein: 150, carbs: 200, fat: 70 }; // פולבק במקרה קיצון
-        if (goalsData && goalsData.length > 0) {
-           const perm = goalsData.find(g => g.date_key === 'permanent');
-           const today = goalsData.find(g => g.date_key === selectedDate);
-           if (perm) currentGoals = { ...currentGoals, ...perm };
-           if (today) currentGoals = { ...currentGoals, ...today };
-        }
-        setGoals(currentGoals);
-        setEditGoals(currentGoals);
+      
+      const logsPromise = supabase.from('nutrition_logs').select('*').eq('user_id', user.id).eq('date', selectedDate).order('created_at', { ascending: false });
+      
+      // מושכים את היעדים ישירות מטבלת הפרופיל
+      const profilePromise = supabase.from('user_profiles').select('*').eq('id', user.id).single();
+      const summaryPromise = supabase.from('nutrition_summaries').select('score, summary_text').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
+      
+      const [{data: logsData}, {data: profileData}, {data: summaryData}] = await Promise.all([logsPromise, profilePromise, summaryPromise]);
+      
+      if (logsData) setLogs(logsData);
+      
+      if (summaryData) {
+         setDailyScore(Number(summaryData.score) || 0);
+         setDailySummary(summaryData.summary_text || "");
+      } else {
+         setDailyScore(0);
+         setDailySummary("");
       }
+      
+      // הגדרת היעדים בסטייט של העמוד מתוך הפרופיל
+      if (profileData) {
+         const calories = profileData.target_calories || 2000;
+         const protein = profileData.target_protein || 150;
+         const carbs = profileData.target_carbs || 200;
+         const fat = Math.round((calories - (protein * 4) - (carbs * 4)) / 9); 
+         
+         setGoals({ calories, protein, carbs, fat });
+      }
+      
       setAiClarificationAlert("");
       setIsLoading(false);
     };
@@ -242,13 +238,6 @@ function NutritionContent() {
     }
   };
 
-  const saveGoalsToDB = async (isPermanent: boolean) => {
-    const { data: { user } } = await supabase.auth.getUser(); if (!user) return;
-    const dateKey = isPermanent ? 'permanent' : selectedDate;
-    await supabase.from('user_nutrition_goals').upsert({ user_id: user.id, date_key: dateKey, calories: editGoals.calories, protein: editGoals.protein, carbs: editGoals.carbs, fat: editGoals.fat }, { onConflict: 'user_id, date_key' });
-    setGoals(editGoals); setIsGoalsModalOpen(false);
-  };
-
   const changeDate = (direction: number) => {
     const date = new Date(selectedDate); date.setDate(date.getDate() + direction);
     setSelectedDate(date.toISOString().split('T')[0]);
@@ -322,7 +311,6 @@ function NutritionContent() {
           <div>
             <h2 style={{ fontSize: '32px', margin: '0 0 8px 0', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '16px' }}>
               Daily Fuel & Macros
-              <button onClick={() => { setEditGoals(goals); setIsGoalsModalOpen(true); }} style={{ fontSize: '14px', background: 'var(--border-subtle)', border: '1px solid var(--border-medium)', color: 'var(--text-muted)', padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.backgroundColor='rgba(255,255,255,0.1)'} onMouseLeave={e => e.currentTarget.style.backgroundColor='var(--border-subtle)'}>⚙️ Edit Goals</button>
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>Track your food precisely. Keep your macros aligned with your physical goals.</p>
           </div>
@@ -546,39 +534,6 @@ function NutritionContent() {
               <div style={{ display: 'flex', gap: '12px', marginTop: '30px' }}>
                 <button onClick={() => setEditingLog(null)} style={{ flex: 1, backgroundColor: 'transparent', color: 'var(--text-muted)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold' }}>Cancel</button>
                 <button onClick={saveEditedLog} style={{ flex: 2, backgroundColor: '#3b82f6', color: 'var(--text-primary)', border: 'none', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold' }}>Save Changes</button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {isGoalsModalOpen && (
-          <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-            <div style={{ backgroundColor: 'var(--bg-main)', width: '100%', maxWidth: '400px', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-medium)', display: 'flex', flexDirection: 'column' }}>
-              <h3 style={{ margin: '0 0 24px 0', color: 'var(--text-primary)', fontSize: '20px', textAlign: 'center' }}>Adjust Daily Goals</h3>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ color: 'var(--text-muted)', fontSize: '14px', fontWeight: 'bold' }}>Calories (kcal)</label>
-                  <input type="number" value={editGoals.calories} onChange={(e) => setEditGoals({...editGoals, calories: Number(e.target.value)})} style={{ width: '120px', backgroundColor: 'var(--bg-input)', border: '1px solid #3b82f6', borderRadius: '10px', color: 'var(--text-primary)', padding: '10px', outline: 'none', textAlign: 'right', fontWeight: 'bold' }} />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ color: 'var(--text-muted)', fontSize: '14px', fontWeight: 'bold' }}>Protein (g)</label>
-                  <input type="number" value={editGoals.protein} onChange={(e) => setEditGoals({...editGoals, protein: Number(e.target.value)})} style={{ width: '120px', backgroundColor: 'var(--bg-input)', border: '1px solid #ef4444', borderRadius: '10px', color: 'var(--text-primary)', padding: '10px', outline: 'none', textAlign: 'right', fontWeight: 'bold' }} />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ color: 'var(--text-muted)', fontSize: '14px', fontWeight: 'bold' }}>Carbs (g)</label>
-                  <input type="number" value={editGoals.carbs} onChange={(e) => setEditGoals({...editGoals, carbs: Number(e.target.value)})} style={{ width: '120px', backgroundColor: 'var(--bg-input)', border: '1px solid #22c55e', borderRadius: '10px', color: 'var(--text-primary)', padding: '10px', outline: 'none', textAlign: 'right', fontWeight: 'bold' }} />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ color: 'var(--text-muted)', fontSize: '14px', fontWeight: 'bold' }}>Fat (g)</label>
-                  <input type="number" value={editGoals.fat} onChange={(e) => setEditGoals({...editGoals, fat: Number(e.target.value)})} style={{ width: '120px', backgroundColor: 'var(--bg-input)', border: '1px solid #f59e0b', borderRadius: '10px', color: 'var(--text-primary)', padding: '10px', outline: 'none', textAlign: 'right', fontWeight: 'bold' }} />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '30px' }}>
-                <button onClick={() => saveGoalsToDB(true)} style={{ backgroundColor: '#3b82f6', color: 'var(--text-primary)', border: 'none', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold', transition: 'all 0.2s' }}>Save as Permanent Default</button>
-                <button onClick={() => saveGoalsToDB(false)} style={{ backgroundColor: 'rgba(34, 197, 94, 0.15)', color: '#22c55e', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold', transition: 'all 0.2s' }}>Change Just For Today</button>
-                <button onClick={() => setIsGoalsModalOpen(false)} style={{ background: 'none', color: 'var(--text-muted)', border: 'none', marginTop: '5px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>Cancel</button>
               </div>
             </div>
           </div>
