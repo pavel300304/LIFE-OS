@@ -5,7 +5,7 @@ import { useState, useEffect, Suspense } from "react";
 import { supabase } from "../../lib/supabase";
 
 function NutritionContent() {
-  const router = useRouter(); // <-- הנה התיקון שמונע את קריסת השרת!
+  const router = useRouter(); 
   const [isLoading, setIsLoading] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -37,9 +37,10 @@ function NutritionContent() {
   };
 
   // --- States ---
-  const [goals, setGoals] = useState({ calories: 3500, protein: 175, carbs: 525, fat: 85 });
+  // ברירת מחדל מאופסת כדי לראות אם יש משיכה אמיתית מ-Supabase
+  const [goals, setGoals] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
   const [isGoalsModalOpen, setIsGoalsModalOpen] = useState(false);
-  const [editGoals, setEditGoals] = useState({ calories: 3500, protein: 175, carbs: 525, fat: 85 });
+  const [editGoals, setEditGoals] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
 
   const [logs, setLogs] = useState<any[]>([]);
   const [dailyScore, setDailyScore] = useState(0);
@@ -70,6 +71,7 @@ function NutritionContent() {
       if (!user) { router.push('/login'); return; }
       if (user) {
         const logsPromise = supabase.from('nutrition_logs').select('*').eq('user_id', user.id).eq('date', selectedDate).order('created_at', { ascending: false });
+        // פה הוא מחפש את התגית "permanent" שיצרנו הרגע בהרשמה!
         const goalsPromise = supabase.from('user_nutrition_goals').select('*').eq('user_id', user.id).in('date_key', ['permanent', selectedDate]);
         const summaryPromise = supabase.from('nutrition_summaries').select('score, summary_text').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
         
@@ -85,7 +87,8 @@ function NutritionContent() {
            setDailySummary("");
         }
         
-        let currentGoals = { calories: 3500, protein: 175, carbs: 525, fat: 85 };
+        // הגדרת יעדים מהמסד נתונים
+        let currentGoals = { calories: 2000, protein: 150, carbs: 200, fat: 70 }; // פולבק במקרה קיצון
         if (goalsData && goalsData.length > 0) {
            const perm = goalsData.find(g => g.date_key === 'permanent');
            const today = goalsData.find(g => g.date_key === selectedDate);
@@ -93,6 +96,7 @@ function NutritionContent() {
            if (today) currentGoals = { ...currentGoals, ...today };
         }
         setGoals(currentGoals);
+        setEditGoals(currentGoals);
       }
       setAiClarificationAlert("");
       setIsLoading(false);
@@ -231,7 +235,7 @@ function NutritionContent() {
       }
     } catch (error: any) { 
       console.error(error); 
-      setDailySummary("**שגיאת מערכת!** 🚨\n\nלא הצלחנו לייצר או לשמור את הסיכום.\n\n**למה זה קרה?**\n1. כנראה שעדיין לא יצרת את הטבלה `nutrition_summaries` ב-Supabase.\n2. או שהייתה בעיה בתקשורת עם שרת ה-AI.\n\nאנא ודא שהטבלה קיימת ונסה שוב.");
+      setDailySummary("**שגיאת מערכת!** 🚨\n\nלא הצלחנו לייצר או לשמור את הסיכום.");
       setDailyScore(0);
     } finally { 
       setIsSummarizing(false); 
@@ -287,7 +291,7 @@ function NutritionContent() {
   };
 
   const getProgressBar = (current: number, target: number, color: string) => {
-    const percent = Math.min((current / target) * 100, 100);
+    const percent = target > 0 ? Math.min((current / target) * 100, 100) : 0;
     return (
       <div style={{ width: '100%', height: '8px', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: '4px', marginTop: '12px', overflow: 'hidden' }}>
         <div style={{ width: `${percent}%`, height: '100%', backgroundColor: color, borderRadius: '4px', transition: 'width 0.5s ease-out', boxShadow: `0 0 10px ${color}` }} />

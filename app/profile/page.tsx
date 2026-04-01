@@ -17,7 +17,7 @@ function ProfileContent() {
     name: "",
     age: "",
     weight: "",
-    weight_goal: "maintain", // 'lose', 'gain', 'maintain'
+    weight_goal: "maintain",
     target_calories: 3500,
     target_protein: 175,
     target_carbs: 525,
@@ -27,6 +27,12 @@ function ProfileContent() {
 
   const [passwordState, setPasswordState] = useState({ newPassword: '', confirmPassword: '' });
   const [passwordMessage, setPasswordMessage] = useState({ text: '', type: '' });
+
+  // Delete Profile States
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [confirmDeletePassword, setConfirmDeletePassword] = useState('');
+  const [deleteMessage, setDeleteMessage] = useState({ text: '', type: '' });
 
   const fetchProfile = async () => {
     setIsLoading(true);
@@ -82,12 +88,56 @@ function ProfileContent() {
     }
   };
 
+  const handleDeleteProfile = async () => {
+    if (!deletePassword || !confirmDeletePassword) {
+      setDeleteMessage({ text: 'Please fill in both password fields', type: 'error' });
+      return;
+    }
+    if (deletePassword !== confirmDeletePassword) {
+      setDeleteMessage({ text: 'Passwords do not match', type: 'error' });
+      return;
+    }
+
+    setDeleteMessage({ text: 'Verifying credentials...', type: 'info' });
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || !user.email) return;
+
+    // 1. Verify the password by attempting a quick re-login
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: deletePassword
+    });
+
+    if (signInError) {
+      setDeleteMessage({ text: 'Incorrect password. Deletion cancelled.', type: 'error' });
+      return;
+    }
+
+    setDeleteMessage({ text: 'Deleting profile data...', type: 'info' });
+
+    // 2. Delete the profile data from the database
+    const { error: deleteError } = await supabase
+      .from('user_profiles')
+      .delete()
+      .eq('id', user.id);
+
+    if (deleteError) {
+      setDeleteMessage({ text: deleteError.message, type: 'error' });
+      return;
+    }
+
+    // 3. Sign out and redirect to login
+    await supabase.auth.signOut();
+    window.location.href = '/login';
+  };
+
   const saveProfile = async (currentProfile: any) => {
     const { data: { user } } = await supabase.auth.getUser();
     
     if (user) {
       const profileData = {
-        id: user.id, // Primary key
+        id: user.id,
         name: currentProfile.name,
         age: Number(currentProfile.age) || null,
         weight: Number(currentProfile.weight) || null,
@@ -102,7 +152,7 @@ function ProfileContent() {
 
       const { error } = await supabase
         .from('user_profiles')
-        .upsert(profileData, { onConflict: 'id' }); // מוודא דריסה ועדכון נכון
+        .upsert(profileData, { onConflict: 'id' });
 
       if (error) {
         console.error("Error saving profile:", error);
@@ -113,7 +163,6 @@ function ProfileContent() {
     }
   };
 
-  // מנגנון שמירה אוטומטית ששולח את הסטייט המעודכן ביותר
   useEffect(() => {
     if (!isReadyForAutoSave) return;
     
@@ -290,8 +339,70 @@ function ProfileContent() {
             </div>
           </div>
 
+          {/* 5. Danger Zone (Delete Profile) */}
+          <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid rgba(239, 68, 68, 0.5)' }}>
+            <h3 style={{ margin: '0 0 20px 0', fontSize: '18px', color: '#ef4444', display: 'flex', alignItems: 'center', gap: '10px' }}><span>⚠️</span> Danger Zone</h3>
+            
+            {!showDeleteConfirm ? (
+               <div>
+                 <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '20px' }}>Once you delete your profile data, there is no going back. Please be certain.</p>
+                 <button 
+                   onClick={() => setShowDeleteConfirm(true)}
+                   style={{ backgroundColor: 'transparent', color: '#ef4444', border: '1px solid #ef4444', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s' }}
+                   onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)'; }}
+                   onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                 >
+                   Delete Profile
+                 </button>
+               </div>
+            ) : (
+               <div style={{ animation: 'fadeIn 0.3s' }}>
+                 <p style={{ color: '#ef4444', fontSize: '14px', marginBottom: '20px', fontWeight: 'bold' }}>To confirm deletion, please type your password twice.</p>
+                 
+                 {deleteMessage.text && (
+                   <div style={{ padding: '12px', borderRadius: '8px', marginBottom: '16px', backgroundColor: deleteMessage.type === 'error' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(56, 189, 248, 0.1)', border: `1px solid ${deleteMessage.type === 'error' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(56, 189, 248, 0.3)'}`, color: deleteMessage.type === 'error' ? '#fca5a5' : '#7dd3fc', fontSize: '14px' }}>
+                     {deleteMessage.text}
+                   </div>
+                 )}
+
+                 <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '20px', marginBottom: '20px' }}>
+                   <div>
+                     <label style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Password</label>
+                     <input type="password" placeholder="Enter password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} style={inputStyle} />
+                   </div>
+                   <div>
+                     <label style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Confirm Password</label>
+                     <input type="password" placeholder="Repeat password" value={confirmDeletePassword} onChange={e => setConfirmDeletePassword(e.target.value)} style={inputStyle} />
+                   </div>
+                 </div>
+                 
+                 <div style={{ display: 'flex', gap: '12px' }}>
+                   <button 
+                     onClick={handleDeleteProfile}
+                     style={{ backgroundColor: '#ef4444', color: 'white', border: 'none', padding: '12px 24px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s' }}
+                     onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#dc2626'; }}
+                     onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#ef4444'; }}
+                   >
+                     Confirm Deletion
+                   </button>
+                   <button 
+                     onClick={() => { setShowDeleteConfirm(false); setDeleteMessage({text: '', type: ''}); setDeletePassword(''); setConfirmDeletePassword(''); }}
+                     style={{ backgroundColor: 'transparent', color: 'var(--text-muted)', border: '1px solid var(--border-medium)', padding: '12px 24px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s' }}
+                     onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--bg-card-hover)'; }}
+                     onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                   >
+                     Cancel
+                   </button>
+                 </div>
+               </div>
+            )}
+          </div>
+
         </div>
       </main>
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+      `}</style>
     </div>
   );
 }
