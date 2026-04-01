@@ -32,53 +32,111 @@ export default function SignupPage() {
   const [aiPersona, setAiPersona] = useState("The Drill Sergeant");
 
   const activityOptions = [
-    { level: 1, label: "1 - Mostly Sitting (Office job, no exercise)" },
-    { level: 2, label: "2 - Lightly Active (Walks, 1-3 workouts/week)" },
-    { level: 3, label: "3 - Moderately Active (3-5 workouts/week)" },
-    { level: 4, label: "4 - Very Active (Hard exercise 6-7 days/week)" },
-    { level: 5, label: "5 - Super Active (Physical job + training)" }
+    { level: 1, label: "1 - רוב היום יושב (עבודה משרדית, ללא אימון)" },
+    { level: 2, label: "2 - פעיל קל (הליכות, 1-3 אימונים בשבוע)" },
+    { level: 3, label: "3 - פעיל מתון (3-5 אימונים בשבוע)" },
+    { level: 4, label: "4 - פעיל מאוד (אימונים קשים 6-7 ימים בשבוע)" },
+    { level: 5, label: "5 - פעיל בצורה יוצאת דופן (עבודה פיזית קשה + אימונים)" }
   ];
 
   const personas = [
-    { id: "The Drill Sergeant", icon: "🎖️", name: "The Drill Sergeant", desc: "Aggressive, tough-love, direct." },
-    { id: "The Empathetic Guide", icon: "🌱", name: "The Empathetic Guide", desc: "Supportive, understanding." },
-    { id: "The Stoic", icon: "🏛️", name: "The Stoic", desc: "Calm, philosophical." },
-    { id: "The Data Scientist", icon: "📊", name: "The Data Scientist", desc: "Purely logical, analytical." },
-    { id: "The Hype Man", icon: "🚀", name: "The Hype Man", desc: "High energy, enthusiastic!" }
+    { 
+      id: "The Drill Sergeant", 
+      icon: "🎖️", 
+      name: "The Drill Sergeant", 
+      desc: "Aggressive, tough-love, direct. No excuses allowed.",
+      example: '"Stop whining and execute! You said you wanted results, so put in the work!"'
+    },
+    { 
+      id: "The Empathetic Guide", 
+      icon: "🌱", 
+      name: "The Empathetic Guide", 
+      desc: "Supportive, understanding, focuses on mental well-being.",
+      example: '"I see you had a tough day. Be kind to yourself, tomorrow is a fresh start."'
+    },
+    { 
+      id: "The Stoic", 
+      icon: "🏛️", 
+      name: "The Stoic", 
+      desc: "Calm, philosophical, focuses on what you can control.",
+      example: '"Do not be disturbed by external events. Focus your energy on your daily actions."'
+    },
+    { 
+      id: "The Data Scientist", 
+      icon: "📊", 
+      name: "The Data Scientist", 
+      desc: "Purely logical, analytical, metrics and numbers driven.",
+      example: '"Based on your 7-day rolling average, protein intake is sub-optimal by 12%."'
+    },
+    { 
+      id: "The Zen Master", 
+      icon: "🧘‍♂️", 
+      name: "The Zen Master", 
+      desc: "Mindful, peaceful, balanced. Focuses on inner harmony and slow progress.",
+      example: '"Breathe. A single misstep does not ruin the path. Return to your center."'
+    },
+    { 
+      id: "The Hype Man", 
+      icon: "🚀", 
+      name: "The Hype Man", 
+      desc: "High energy, enthusiastic! Celebrates every win and keeps you pumped.",
+      example: '"LET\'S GOOO! You absolutely crushed those goals today! Absolute legend!"'
+    },
+    { 
+      id: "The Chess Master", 
+      icon: "♟️", 
+      name: "The Chess Master", 
+      desc: "Strategic, forward-thinking, tactical. Plans 5 steps ahead.",
+      example: '"Sacrificing today\'s comfort is the opening move for tomorrow\'s victory."'
+    },
+    { 
+      id: "The Minimalist", 
+      icon: "✂️", 
+      name: "The Minimalist", 
+      desc: "Focuses on eliminating noise and keeping only what is absolutely essential.",
+      example: '"Cut the distractions. What is the one task that actually moves the needle today?"'
+    },
+    { 
+      id: "The Wise Mentor", 
+      icon: "🦉", 
+      name: "The Wise Mentor", 
+      desc: "Friendly, experienced, practical. Gives advice like an older sibling.",
+      example: '"I\'ve been exactly where you are. Let\'s break this down into manageable steps."'
+    }
   ];
 
   const languages = ["English", "Hebrew (עברית)", "Spanish", "Russian", "French"];
 
-  // 🧮 Auto-Calculate Macros based on Mifflin-St Jeor Equation
+  // 🧮 חישוב אוטומטי של קלוריות ומאקרוס לפי נוסחת Mifflin-St Jeor
   const calculatedMacros = useMemo(() => {
     const w = parseFloat(weight);
     const h = parseFloat(height);
     const a = parseFloat(age);
     if (!w || !h || !a) return null;
 
-    // Base Metabolic Rate (BMR)
+    // 1. חישוב BMR
     let bmr = (10 * w) + (6.25 * h) - (5 * a);
     bmr += gender === 'male' ? 5 : -161;
 
-    // Total Daily Energy Expenditure (TDEE)
+    // 2. חישוב TDEE (הוצאה אנרגטית לפי רמת פעילות)
     const multipliers: Record<number, number> = { 1: 1.2, 2: 1.375, 3: 1.55, 4: 1.725, 5: 1.9 };
     let tdee = bmr * multipliers[activityLevel];
     let dailyCalories = tdee;
 
-    // Adjust for goals (1kg of fat = ~7700 calories)
+    // 3. התאמה לפי מטרה (לפי כמות ק"ג בחודש)
     const kg = parseFloat(kgPerMonth) || 0;
     const dailyCalorieDiff = (kg * 7700) / 30;
 
     if (weightGoal === 'lose') dailyCalories -= dailyCalorieDiff;
     if (weightGoal === 'gain') dailyCalories += dailyCalorieDiff;
 
-    // Floor calories to a minimum of 1200 for safety
+    // הגנת מינימום של 1200 קלוריות
     if (dailyCalories < 1200) dailyCalories = 1200;
 
-    // Macros Breakdown
-    const protein = w * 2.2; // 2.2g per kg of bodyweight
-    const fat = (dailyCalories * 0.25) / 9; // 25% of daily calories from fat
-    const carbs = (dailyCalories - (protein * 4) - (fat * 9)) / 4; // Rest is carbs
+    // 4. חלוקה למאקרוס
+    const protein = w * 2.2; 
+    const fat = (dailyCalories * 0.25) / 9; 
+    const carbs = (dailyCalories - (protein * 4) - (fat * 9)) / 4; 
 
     return {
       calories: Math.round(dailyCalories),
@@ -107,7 +165,7 @@ export default function SignupPage() {
     
     setLoading(true);
 
-    // 1. Create the user in Auth
+    // 1. יצירת משתמש ב-Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -127,10 +185,10 @@ export default function SignupPage() {
         return;
       }
 
-      // 2. IMPORTANT: Manually sign in right away so RLS allows us to insert the profile
+      // 2. התחברות מיידית כדי לעקוף הגבלות RLS בשמירה הראשונית
       await supabase.auth.signInWithPassword({ email, password });
 
-      // 3. Prepare full profile payload including calculated macros and big goals
+      // 3. שמירה לטבלת user_profiles
       const profileData = {
         id: user.id,
         name,
@@ -147,7 +205,6 @@ export default function SignupPage() {
         updated_at: new Date().toISOString()
       };
 
-      // 4. Save to user_profiles database
       const { error: profileError } = await supabase.from('user_profiles').upsert(profileData, { onConflict: 'id' });
 
       if (profileError) {
@@ -157,10 +214,10 @@ export default function SignupPage() {
         return;
       }
 
-      // 5. שמירת יעדי התזונה לטבלת NUTRITION כדי שהם יופיעו שם מיד לאחר ההרשמה
+      // 4. שמירת יעדי התזונה לטבלת NUTRITION כדי שהם יופיעו שם מיד לאחר ההרשמה
       const nutritionGoalData = {
         user_id: user.id,
-        date_key: 'permanent', // חייב להיות permanent כדי שהתזונה תזהה את זה כיעד קבוע
+        date_key: 'permanent',
         calories: calculatedMacros?.calories || 2000,
         protein: calculatedMacros?.protein || 150,
         carbs: calculatedMacros?.carbs || 200,
@@ -172,10 +229,9 @@ export default function SignupPage() {
 
       if (nutritionError) {
          console.error("Nutrition goal creation error:", nutritionError);
-         // לא עוצרים פה את ההרשמה כי הפרופיל כבר נוצר, אבל חשוב לדעת אם הייתה שגיאה
       }
 
-      // 6. Success! Go to dashboard
+      // 5. סיום והעברה לדאשבורד
       window.location.href = "/";
     } else {
       setErrorMsg("Failed to create user object.");
@@ -190,7 +246,7 @@ export default function SignupPage() {
         <div style={{ backgroundColor: '#171717', width: '100%', maxWidth: '600px', padding: '40px', borderRadius: '24px', border: '1px solid #262626', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
         
         <div style={{ marginBottom: '32px', textAlign: 'center' }}>
-          <h1 style={{ color: '#22c55e', fontSize: '28px', fontWeight: 'bold', margin: '0 0 10px 0', letterSpacing: '-1px' }}>LIFE OS INIT</h1>
+          <h1 style={{ color: '#22c55e', fontSize: '28px', fontWeight: 'bold', margin: '0 0 10px 0', letterSpacing: '-1px' }}>LIFE OS</h1>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
             {[1, 2, 3, 4].map(s => (
               <div key={s} style={{ width: '40px', height: '6px', backgroundColor: s <= step ? '#22c55e' : '#404040', borderRadius: '4px', transition: 'all 0.3s' }} />
@@ -315,13 +371,16 @@ export default function SignupPage() {
             
             <div>
               <label style={labelStyle}>Select AI Persona</label>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '180px', overflowY: 'auto', paddingRight: '5px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '350px', overflowY: 'auto', paddingRight: '5px' }}>
                 {personas.map(p => (
-                  <div key={p.id} onClick={() => setAiPersona(p.id)} style={{ padding: '12px', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', backgroundColor: aiPersona === p.id ? 'rgba(34, 197, 94, 0.1)' : '#262626', border: aiPersona === p.id ? '2px solid #22c55e' : '1px solid #404040', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontSize: '24px' }}>{p.icon}</span>
-                    <div>
-                      <strong style={{ color: 'white', display: 'block', fontSize: '14px' }}>{p.name}</strong>
-                      <span style={{ fontSize: '12px', color: '#a3a3a3' }}>{p.desc}</span>
+                  <div key={p.id} onClick={() => setAiPersona(p.id)} style={{ padding: '16px', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', backgroundColor: aiPersona === p.id ? 'rgba(34, 197, 94, 0.1)' : '#262626', border: aiPersona === p.id ? '2px solid #22c55e' : '1px solid #404040', display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
+                    <span style={{ fontSize: '32px', marginTop: '4px' }}>{p.icon}</span>
+                    <div style={{ flex: 1 }}>
+                      <strong style={{ color: 'white', display: 'block', fontSize: '15px', marginBottom: '4px' }}>{p.name}</strong>
+                      <span style={{ fontSize: '13px', color: '#a3a3a3', display: 'block', marginBottom: '8px' }}>{p.desc}</span>
+                      <div style={{ fontSize: '13px', color: aiPersona === p.id ? '#4ade80' : '#888', fontStyle: 'italic', backgroundColor: 'rgba(0,0,0,0.2)', padding: '8px', borderRadius: '6px' }}>
+                        {p.example}
+                      </div>
                     </div>
                   </div>
                 ))}

@@ -19,15 +19,69 @@ function SettingsContent() {
   });
 
   const personas = [
-    { id: "The Drill Sergeant", icon: "🎖️", name: "The Drill Sergeant", desc: "Aggressive, tough-love, direct. No excuses allowed." },
-    { id: "The Empathetic Guide", icon: "🌱", name: "The Empathetic Guide", desc: "Supportive, understanding, focuses on mental well-being." },
-    { id: "The Stoic", icon: "🏛️", name: "The Stoic", desc: "Calm, philosophical, focuses on what you can control." },
-    { id: "The Data Scientist", icon: "📊", name: "The Data Scientist", desc: "Purely logical, analytical, metrics and numbers driven." },
-    { id: "The Zen Master", icon: "🧘‍♂️", name: "The Zen Master", desc: "Mindful, peaceful, balanced. Focuses on inner harmony and slow progress." },
-    { id: "The Hype Man", icon: "🚀", name: "The Hype Man", desc: "High energy, enthusiastic! Celebrates every win and keeps you pumped." },
-    { id: "The Chess Master", icon: "♟️", name: "The Chess Master", desc: "Strategic, forward-thinking, tactical. Plans 5 steps ahead." },
-    { id: "The Minimalist", icon: "✂️", name: "The Minimalist", desc: "Focuses on eliminating noise and keeping only what is absolutely essential." },
-    { id: "The Wise Mentor", icon: "🦉", name: "The Wise Mentor", desc: "Friendly, experienced, practical. Gives advice like an older sibling." }
+    { 
+      id: "The Drill Sergeant", 
+      icon: "🎖️", 
+      name: "The Drill Sergeant", 
+      desc: "Aggressive, tough-love, direct. No excuses allowed.",
+      example: '"Stop whining and execute! You said you wanted results, so put in the work!"'
+    },
+    { 
+      id: "The Empathetic Guide", 
+      icon: "🌱", 
+      name: "The Empathetic Guide", 
+      desc: "Supportive, understanding, focuses on mental well-being.",
+      example: '"I see you had a tough day. Be kind to yourself, tomorrow is a fresh start."'
+    },
+    { 
+      id: "The Stoic", 
+      icon: "🏛️", 
+      name: "The Stoic", 
+      desc: "Calm, philosophical, focuses on what you can control.",
+      example: '"Do not be disturbed by external events. Focus your energy on your daily actions."'
+    },
+    { 
+      id: "The Data Scientist", 
+      icon: "📊", 
+      name: "The Data Scientist", 
+      desc: "Purely logical, analytical, metrics and numbers driven.",
+      example: '"Based on your 7-day rolling average, protein intake is sub-optimal by 12%."'
+    },
+    { 
+      id: "The Zen Master", 
+      icon: "🧘‍♂️", 
+      name: "The Zen Master", 
+      desc: "Mindful, peaceful, balanced. Focuses on inner harmony and slow progress.",
+      example: '"Breathe. A single misstep does not ruin the path. Return to your center."'
+    },
+    { 
+      id: "The Hype Man", 
+      icon: "🚀", 
+      name: "The Hype Man", 
+      desc: "High energy, enthusiastic! Celebrates every win and keeps you pumped.",
+      example: '"LET\'S GOOO! You absolutely crushed those goals today! Absolute legend!"'
+    },
+    { 
+      id: "The Chess Master", 
+      icon: "♟️", 
+      name: "The Chess Master", 
+      desc: "Strategic, forward-thinking, tactical. Plans 5 steps ahead.",
+      example: '"Sacrificing today\'s comfort is the opening move for tomorrow\'s victory."'
+    },
+    { 
+      id: "The Minimalist", 
+      icon: "✂️", 
+      name: "The Minimalist", 
+      desc: "Focuses on eliminating noise and keeping only what is absolutely essential.",
+      example: '"Cut the distractions. What is the one task that actually moves the needle today?"'
+    },
+    { 
+      id: "The Wise Mentor", 
+      icon: "🦉", 
+      name: "The Wise Mentor", 
+      desc: "Friendly, experienced, practical. Gives advice like an older sibling.",
+      example: '"I\'ve been exactly where you are. Let\'s break this down into manageable steps."'
+    }
   ];
 
   const languages = ["English", "Hebrew (עברית)", "Spanish", "Russian", "French"];
@@ -57,7 +111,6 @@ function SettingsContent() {
   useEffect(() => {
     fetchSettings();
   }, []);
-
 
   const saveSettings = async (currentSettings: any) => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -95,7 +148,6 @@ function SettingsContent() {
     return () => clearTimeout(timer);
   }, [settings, isReadyForAutoSave]);
 
-
   if (isLoading) return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--bg-main)', zIndex: 9999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
       <style>{`@keyframes pulseGlow { 0%, 100% { opacity: 1; text-shadow: 0 0 20px rgba(148, 163, 184, 0.4); transform: scale(1); } 50% { opacity: 0.7; text-shadow: 0 0 10px rgba(148, 163, 184, 0.1); transform: scale(0.98); } } @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
@@ -129,7 +181,7 @@ function SettingsContent() {
             <h3 style={{ margin: '0 0 20px 0', fontSize: '18px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '10px' }}><span>🤖</span> AI Coach Persona</h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px' }}>Choose how the AI should talk to you when analyzing your nutrition, finances, and journal entries.</p>
             
-            <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+            <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
               {personas.map(persona => (
                 <div 
                   key={persona.id}
@@ -140,12 +192,27 @@ function SettingsContent() {
                     border: settings.ai_persona === persona.id ? '2px solid #94a3b8' : '1px solid rgba(255,255,255,0.1)', 
                     backgroundColor: settings.ai_persona === persona.id ? 'rgba(148, 163, 184, 0.1)' : 'rgba(0,0,0,0.2)', 
                     cursor: 'pointer', 
-                    transition: 'all 0.2s' 
+                    transition: 'all 0.2s',
+                    display: 'flex',
+                    flexDirection: 'column'
                   }}
                 >
                   <div style={{ fontSize: '32px', marginBottom: '12px' }}>{persona.icon}</div>
                   <div style={{ fontWeight: 'bold', color: 'var(--text-primary)', marginBottom: '8px' }}>{persona.name}</div>
-                  <div style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.5' }}>{persona.desc}</div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.5', marginBottom: '16px', flex: 1 }}>{persona.desc}</div>
+                  
+                  {/* הבועה של הציטוט לדוגמה */}
+                  <div style={{ 
+                    fontSize: '12px', 
+                    color: settings.ai_persona === persona.id ? '#cbd5e1' : '#64748b', 
+                    fontStyle: 'italic', 
+                    backgroundColor: 'rgba(0,0,0,0.3)', 
+                    padding: '10px', 
+                    borderRadius: '8px',
+                    borderLeft: settings.ai_persona === persona.id ? '3px solid #94a3b8' : '3px solid transparent'
+                  }}>
+                    {persona.example}
+                  </div>
                 </div>
               ))}
             </div>
