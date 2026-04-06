@@ -352,115 +352,93 @@ export default function Home() {
   };
 
   // -- Health & Gratitude --
-  const saveGratitude = async (field: string, value: string) => {
+  const saveAllGratitude = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    if (gratitude.id) { await supabase.from('daily_gratitude').update({ [field]: value }).eq('id', gratitude.id); }
-    else { const { data } = await supabase.from('daily_gratitude').insert([{ user_id: user.id, date: selectedDate, [field]: value }]).select().single(); if (data) setGratitude({ ...gratitude, id: data.id, [field]: value }); }
+    const payload = { text1: gratitude.text1 || null, text2: gratitude.text2 || null, text3: gratitude.text3 || null };
+    if (!payload.text1 && !payload.text2 && !payload.text3) return;
+    const { data, error } = await supabase.from('daily_gratitude')
+      .upsert({ user_id: user.id, date: selectedDate, ...payload }, { onConflict: 'user_id,date' })
+      .select().single();
+    if (error) { alert("Save Error (Gratitude): " + error.message); console.error(error); }
+    else if (data && !gratitude.id) setGratitude((prev: any) => ({ ...prev, id: data.id }));
   };
-  const saveHealthMetric = async (field: string, value: string) => {
-    const numValue = value === '' ? null : parseFloat(value);
+  const saveAllHealthMetrics = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-
-    // מעדכן את המסך בדאשבורד
-    setHealthMetrics((prev: any) => ({ ...prev, [field]: value }));
-
-    // שומר לטבלת המדדים הבריאותיים (Health Metrics)
-    if (healthMetrics.id) {
-      await supabase.from('health_metrics').update({ [field]: numValue }).eq('id', healthMetrics.id);
-    } else {
-      const { data } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, [field]: numValue }]).select().single();
-      if (data) setHealthMetrics((prev: any) => ({ ...prev, id: data.id }));
-    }
-
-    // 🚀 --- התוספת החדשה: סנכרון לפרופיל וחישוב מחדש של הקלוריות ---
-    if (field === 'weight' && numValue) {
-      // 1. קודם כל, מעדכנים את המשקל נטו בפרופיל
-      await supabase.from('user_profiles').update({ weight: numValue }).eq('id', user.id);
-
-      // 2. מושכים את שאר נתוני הפרופיל כדי שנוכל לחשב קלוריות מחדש למשקל החדש!
+    const sleepVal = healthMetrics.sleep_hours === '' ? null : parseFloat(healthMetrics.sleep_hours);
+    const weightVal = healthMetrics.weight === '' ? null : parseFloat(healthMetrics.weight);
+    const qualityVal = healthMetrics.sleep_quality ?? null;
+    if (sleepVal === null && weightVal === null && qualityVal === null) return;
+    const payload: any = { sleep_hours: sleepVal, weight: weightVal, sleep_quality: qualityVal };
+    const { data, error } = await supabase.from('health_metrics')
+      .upsert({ user_id: user.id, date: selectedDate, ...payload }, { onConflict: 'user_id,date' })
+      .select().single();
+    if (error) { alert("Save Error (Health Metrics): " + error.message); console.error(error); return; }
+    if (data && !healthMetrics.id) setHealthMetrics((prev: any) => ({ ...prev, id: data.id }));
+    if (weightVal) {
+      await supabase.from('user_profiles').update({ weight: weightVal }).eq('id', user.id);
       const { data: profile } = await supabase.from('user_profiles').select('*').eq('id', user.id).single();
       if (profile && profile.height && profile.age) {
-        const w = numValue;
-        const h = profile.height;
-        const a = profile.age;
+        const w = weightVal, h = profile.height, a = profile.age;
         const gender = profile.gender || 'male';
         const activityLevel = profile.activity_level || 1;
         const weightGoal = profile.weight_goal || 'maintain';
         const kgPerMonth = profile.kg_per_month || 0;
-
-        // חישוב BMR
         let bmr = (10 * w) + (6.25 * h) - (5 * a);
         bmr += gender === 'male' ? 5 : -161;
-
-        // הכפלה ברמת פעילות
         const multipliers: Record<number, number> = { 1: 1.2, 2: 1.375, 3: 1.55, 4: 1.725, 5: 1.9 };
         let dailyCalories = bmr * (multipliers[activityLevel] || 1.2);
-
-        // שינוי לפי מטרה
         const dailyCalorieDiff = (kgPerMonth * 7700) / 30;
         if (weightGoal === 'lose') dailyCalories -= dailyCalorieDiff;
         if (weightGoal === 'gain') dailyCalories += dailyCalorieDiff;
         if (dailyCalories < 1200) dailyCalories = 1200;
-
-        // חלוקת אבות המזון
         const protein = w * 2.2;
         const fat = (dailyCalories * 0.25) / 9;
         const carbs = (dailyCalories - (protein * 4) - (fat * 9)) / 4;
-
-        // מעדכן סופית את כל היעדים בטבלת הפרופיל
-        await supabase.from('user_profiles').update({
-          target_calories: Math.round(dailyCalories),
-          target_protein: Math.round(protein),
-          target_carbs: Math.round(carbs),
-          target_fat: Math.round(fat)
-        }).eq('id', user.id);
-
-        // מעדכן את היעדים באותו רגע גם על המסך של הדאשבורד בלי צורך ברענון!
-        setNutritionGoals({
-          calories: Math.round(dailyCalories),
-          protein: Math.round(protein),
-          carbs: Math.round(carbs),
-          fat: Math.round(fat)
-        });
+        await supabase.from('user_profiles').update({ target_calories: Math.round(dailyCalories), target_protein: Math.round(protein), target_carbs: Math.round(carbs), target_fat: Math.round(fat) }).eq('id', user.id);
+        setNutritionGoals({ calories: Math.round(dailyCalories), protein: Math.round(protein), carbs: Math.round(carbs), fat: Math.round(fat) });
       }
     }
   };
 
-  // Debounced auto-save for Gratitude
+  // Debounced auto-save for Gratitude (skips initial mount AND data load via ref)
   useEffect(() => {
     if (!gratitudeLoadedRef.current) { gratitudeLoadedRef.current = true; return; }
+    const captured = { ...gratitude };
+    const capturedDate = selectedDate;
     const timer = setTimeout(async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const payload = { text1: gratitude.text1 || null, text2: gratitude.text2 || null, text3: gratitude.text3 || null };
-      if (gratitude.id) {
-        await supabase.from('daily_gratitude').update(payload).eq('id', gratitude.id);
-      } else if (payload.text1 || payload.text2 || payload.text3) {
-        const { data } = await supabase.from('daily_gratitude').insert([{ user_id: user.id, date: selectedDate, ...payload }]).select().single();
-        if (data) setGratitude((prev: any) => ({ ...prev, id: data.id }));
-      }
+      const payload = { text1: captured.text1 || null, text2: captured.text2 || null, text3: captured.text3 || null };
+      if (!payload.text1 && !payload.text2 && !payload.text3) return;
+      const { data, error } = await supabase.from('daily_gratitude')
+        .upsert({ user_id: user.id, date: capturedDate, ...payload }, { onConflict: 'user_id,date' })
+        .select().single();
+      if (error) { alert("Save Error (Gratitude): " + error.message); console.error(error); }
+      else if (data && !captured.id) setGratitude((prev: any) => ({ ...prev, id: data.id }));
     }, 800);
     return () => clearTimeout(timer);
   }, [gratitude]);
 
-  // Debounced auto-save for Health Metrics
+  // Debounced auto-save for Health Metrics (skips initial mount AND data load via ref)
   useEffect(() => {
     if (!healthLoadedRef.current) { healthLoadedRef.current = true; return; }
+    const captured = { ...healthMetrics };
+    const capturedDate = selectedDate;
     const timer = setTimeout(async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const sleepVal = healthMetrics.sleep_hours === '' ? null : parseFloat(healthMetrics.sleep_hours);
-      const weightVal = healthMetrics.weight === '' ? null : parseFloat(healthMetrics.weight);
-      if (sleepVal === null && weightVal === null) return;
-      const payload: any = { sleep_hours: sleepVal, weight: weightVal };
-      if (healthMetrics.id) {
-        await supabase.from('health_metrics').update(payload).eq('id', healthMetrics.id);
-      } else {
-        const { data } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, ...payload }]).select().single();
-        if (data) setHealthMetrics((prev: any) => ({ ...prev, id: data.id }));
-      }
+      const sleepVal = captured.sleep_hours === '' ? null : parseFloat(captured.sleep_hours);
+      const weightVal = captured.weight === '' ? null : parseFloat(captured.weight);
+      const qualityVal = captured.sleep_quality ?? null;
+      if (sleepVal === null && weightVal === null && qualityVal === null) return;
+      const payload: any = { sleep_hours: sleepVal, weight: weightVal, sleep_quality: qualityVal };
+      const { data, error } = await supabase.from('health_metrics')
+        .upsert({ user_id: user.id, date: capturedDate, ...payload }, { onConflict: 'user_id,date' })
+        .select().single();
+      if (error) { alert("Save Error (Health Metrics): " + error.message); console.error(error); return; }
+      if (data && !captured.id) setHealthMetrics((prev: any) => ({ ...prev, id: data.id }));
       if (weightVal) {
         await supabase.from('user_profiles').update({ weight: weightVal }).eq('id', user.id);
         const { data: profile } = await supabase.from('user_profiles').select('*').eq('id', user.id).single();
@@ -493,8 +471,9 @@ export default function Home() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     setHealthMetrics((prev: any) => ({ ...prev, sleep_quality: rating }));
-    if (healthMetrics.id) { await supabase.from('health_metrics').update({ sleep_quality: rating }).eq('id', healthMetrics.id); }
-    else { const { data } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, sleep_quality: rating }]).select().single(); if (data) setHealthMetrics((prev: any) => ({ ...prev, id: data.id })); }
+    const { error } = await supabase.from('health_metrics')
+      .upsert({ user_id: user.id, date: selectedDate, sleep_quality: rating }, { onConflict: 'user_id,date' });
+    if (error) { alert("Save Error (Sleep Quality): " + error.message); console.error(error); }
   };
 
   // -- Calendar Events --
@@ -960,8 +939,9 @@ export default function Home() {
         if (tasksData) setTasks(tasksData);
         if (todosData) setTodos(todosData);
         if (eventsData) setEvents(eventsData);
-        if (gratitudeData) { setGratitude(gratitudeData); } else { gratitudeLoadedRef.current = true; }
-        if (healthData) { setHealthMetrics(healthData); } else { healthLoadedRef.current = true; }
+        // Reset ref to false BEFORE setState so the debounce skips this load-triggered fire
+        if (gratitudeData) { gratitudeLoadedRef.current = false; setGratitude(gratitudeData); } else { gratitudeLoadedRef.current = true; }
+        if (healthData) { healthLoadedRef.current = false; setHealthMetrics(healthData); } else { healthLoadedRef.current = true; }
         setPreviousWeight(prevWeightData as any || null);
 
         if (weekData && weekData.length > 0) {
@@ -1271,7 +1251,7 @@ export default function Home() {
                 {[1, 2, 3].map((num) => (
                   <div key={num} style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: '12px', padding: '10px 12px', border: '1px solid var(--border-subtle)', flex: 1 }}>
                     <span style={{ color: '#eab308', fontWeight: 'bold', fontSize: '14px' }}>{num}.</span>
-                    <input dir="auto" type="text" placeholder="I'm grateful for..." value={gratitude[`text${num}` as keyof typeof gratitude] || ''} onChange={(e) => setGratitude({ ...gratitude, [`text${num}`]: e.target.value })} style={{ flex: 1, background: 'none', border: 'none', color: 'var(--text-secondary)', outline: 'none', fontSize: '13px', fontFamily: 'inherit', textAlign: 'start', minWidth: 0 }} />
+                    <input dir="auto" type="text" placeholder="I'm grateful for..." value={gratitude[`text${num}` as keyof typeof gratitude] || ''} onChange={(e) => setGratitude({ ...gratitude, [`text${num}`]: e.target.value })} onBlur={saveAllGratitude} style={{ flex: 1, background: 'none', border: 'none', color: 'var(--text-secondary)', outline: 'none', fontSize: '13px', fontFamily: 'inherit', textAlign: 'start', minWidth: 0 }} />
                   </div>
                 ))}
               </div>
@@ -1296,7 +1276,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <input type="number" placeholder="0.0" value={healthMetrics.sleep_hours || ''} onChange={(e) => setHealthMetrics({ ...healthMetrics, sleep_hours: e.target.value })} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', outline: 'none', fontSize: '24px', fontWeight: 'bold', width: '70px' }} />
+                    <input type="number" placeholder="0.0" value={healthMetrics.sleep_hours || ''} onChange={(e) => setHealthMetrics({ ...healthMetrics, sleep_hours: e.target.value })} onBlur={saveAllHealthMetrics} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', outline: 'none', fontSize: '24px', fontWeight: 'bold', width: '70px' }} />
                     <div style={{ textAlign: 'right' }}>
                       <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '10px' }}>Weekly Avg.</p>
                       <p style={{ margin: 0, color: '#3b82f6', fontSize: '14px', fontWeight: 'bold' }}>{weeklySleepAvg}</p>
@@ -1307,7 +1287,7 @@ export default function Home() {
                 <div style={{ backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: '16px', padding: '16px', border: '1px solid var(--border-subtle)', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                   <p style={{ margin: '0 0 8px 0', color: 'var(--text-muted)', fontSize: '12px', fontWeight: 'bold' }}>Morning Weight (Kg)</p>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <input type="number" placeholder="0.0" value={healthMetrics.weight || ''} onChange={(e) => setHealthMetrics({ ...healthMetrics, weight: e.target.value })} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', outline: 'none', fontSize: '24px', fontWeight: 'bold', width: '70px' }} />
+                    <input type="number" placeholder="0.0" value={healthMetrics.weight || ''} onChange={(e) => setHealthMetrics({ ...healthMetrics, weight: e.target.value })} onBlur={saveAllHealthMetrics} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', outline: 'none', fontSize: '24px', fontWeight: 'bold', width: '70px' }} />
                     <div style={{ textAlign: 'right' }}>
                       {(() => {
                         if (!previousWeight || !healthMetrics.weight) return (<><p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '10px' }}>Previous Weight</p><p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '14px', fontWeight: 'bold' }}>--</p></>);
