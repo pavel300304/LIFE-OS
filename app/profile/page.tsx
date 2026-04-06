@@ -114,9 +114,9 @@ function ProfileContent() {
     const { error } = await supabase.auth.updateUser({ password: passwordState.newPassword });
     if (error) setPasswordMessage({ text: error.message, type: 'error' });
     else {
-       setPasswordMessage({ text: 'Password updated successfully!', type: 'success' });
-       setPasswordState({ newPassword: '', confirmPassword: '' });
-       setTimeout(() => setPasswordMessage({ text: '', type: '' }), 5000);
+      setPasswordMessage({ text: 'Password updated successfully!', type: 'success' });
+      setPasswordState({ newPassword: '', confirmPassword: '' });
+      setTimeout(() => setPasswordMessage({ text: '', type: '' }), 5000);
     }
   };
 
@@ -178,7 +178,7 @@ function ProfileContent() {
     <div style={{ display: 'flex', backgroundColor: 'var(--bg-main)', minHeight: '100vh', color: 'var(--text-secondary)', fontFamily: 'Inter, sans-serif' }}>
       <Sidebar />
       <main className="main-content" style={{ marginLeft: isSidebarOpen ? '260px' : '80px', transition: 'margin-left 0.3s ease', flex: 1, padding: '40px 60px', backgroundImage: 'radial-gradient(circle at top right, #78350f22, #0f0f13)', minHeight: '100vh', overflowY: 'auto' }}>
-        
+
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '40px' }}>
           <div>
             <h2 style={{ fontSize: '32px', margin: '0 0 8px 0', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '16px' }}>Master Profile</h2>
@@ -191,66 +191,66 @@ function ProfileContent() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '30px', maxWidth: '900px' }}>
-          
+
           {/* 1. Identity */}
           <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)' }}>
             <h3 style={{ margin: '0 0 20px 0', fontSize: '18px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '10px' }}><span>👤</span> Identity & Stats</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '20px' }}>
-              <div style={{ gridColumn: 'span 2' }}><label style={labelStyle}>Nickname</label><input type="text" value={profile.name} onChange={e => setProfile({...profile, name: e.target.value})} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Gender</label><select value={profile.gender} onChange={e => setProfile({...profile, gender: e.target.value})} style={inputStyle}><option value="male">Male</option><option value="female">Female</option></select></div>
-              <div><label style={labelStyle}>Age</label><input type="number" value={profile.age} onChange={e => setProfile({...profile, age: e.target.value})} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Height (cm)</label><input type="number" value={profile.height} onChange={e => setProfile({...profile, height: e.target.value})} style={inputStyle} /></div>
+              <div style={{ gridColumn: 'span 2' }}><label style={labelStyle}>Nickname</label><input type="text" value={profile.name} onChange={e => setProfile({ ...profile, name: e.target.value })} style={inputStyle} /></div>
+              <div><label style={labelStyle}>Gender</label><select value={profile.gender} onChange={e => setProfile({ ...profile, gender: e.target.value })} style={inputStyle}><option value="male">Male</option><option value="female">Female</option></select></div>
+              <div><label style={labelStyle}>Age</label><input type="number" value={profile.age} onChange={e => setProfile({ ...profile, age: e.target.value })} style={inputStyle} /></div>
+              <div><label style={labelStyle}>Height (cm)</label><input type="number" value={profile.height} onChange={e => setProfile({ ...profile, height: e.target.value })} style={inputStyle} /></div>
             </div>
           </div>
 
           {/* 2. Physical Goals & Macros */}
           <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-               <h3 style={{ margin: 0, fontSize: '18px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '10px' }}><span>🍎</span> Physical Goals & Macros</h3>
-               <button onClick={handleRecalculateMacros} style={{ backgroundColor: 'rgba(34, 197, 94, 0.1)', color: '#22c55e', border: '1px solid rgba(34, 197, 94, 0.3)', padding: '8px 16px', borderRadius: '10px', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s' }}>⚡ Auto-Calculate Macros</button>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '10px' }}><span>🍎</span> Physical Goals & Macros</h3>
+              <button onClick={handleRecalculateMacros} style={{ backgroundColor: 'rgba(34, 197, 94, 0.1)', color: '#22c55e', border: '1px solid rgba(34, 197, 94, 0.3)', padding: '8px 16px', borderRadius: '10px', fontWeight: 'bold', cursor: 'pointer', transition: 'all 0.2s' }}>⚡ Auto-Calculate Macros</button>
             </div>
-            
+
             <div style={{ display: 'flex', gap: '20px', marginBottom: '24px' }}>
-               <div style={{ flex: 1 }}>
-                  <label style={labelStyle}>Daily Activity Level</label>
-                  <select value={profile.activity_level} onChange={(e) => setProfile({...profile, activity_level: Number(e.target.value)})} style={inputStyle}>
-                    {activityOptions.map(opt => <option key={opt.level} value={opt.level}>{opt.label}</option>)}
-                  </select>
-               </div>
-               <div style={{ flex: 1 }}>
-                  <label style={labelStyle}>Current Weight (kg)</label>
-                  <input type="number" value={profile.weight} onChange={e => setProfile({...profile, weight: e.target.value})} style={inputStyle} />
-               </div>
+              <div style={{ flex: 1 }}>
+                <label style={labelStyle}>Daily Activity Level</label>
+                <select value={profile.activity_level} onChange={(e) => setProfile({ ...profile, activity_level: Number(e.target.value) })} style={inputStyle}>
+                  {activityOptions.map(opt => <option key={opt.level} value={opt.level}>{opt.label}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={labelStyle}>Current Weight (kg)</label>
+                <input type="number" value={profile.weight} onChange={e => setProfile({ ...profile, weight: e.target.value })} style={inputStyle} />
+              </div>
             </div>
 
             <div style={{ marginBottom: '24px' }}>
-               <label style={labelStyle}>Primary Goal</label>
-               <div style={{ display: 'flex', gap: '12px' }}>
-                 <button onClick={() => setProfile({...profile, weight_goal: 'lose'})} style={profile.weight_goal === 'lose' ? activeBtnStyle : inactiveBtnStyle}>🔥 Lose</button>
-                 <button onClick={() => setProfile({...profile, weight_goal: 'maintain'})} style={profile.weight_goal === 'maintain' ? activeBtnStyle : inactiveBtnStyle}>⚖️ Maintain</button>
-                 <button onClick={() => setProfile({...profile, weight_goal: 'gain'})} style={profile.weight_goal === 'gain' ? activeBtnStyle : inactiveBtnStyle}>💪 Gain</button>
-               </div>
+              <label style={labelStyle}>Primary Goal</label>
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <button onClick={() => setProfile({ ...profile, weight_goal: 'lose' })} style={profile.weight_goal === 'lose' ? activeBtnStyle : inactiveBtnStyle}>🔥 Lose</button>
+                <button onClick={() => setProfile({ ...profile, weight_goal: 'maintain' })} style={profile.weight_goal === 'maintain' ? activeBtnStyle : inactiveBtnStyle}>⚖️ Maintain</button>
+                <button onClick={() => setProfile({ ...profile, weight_goal: 'gain' })} style={profile.weight_goal === 'gain' ? activeBtnStyle : inactiveBtnStyle}>💪 Gain</button>
+              </div>
             </div>
 
             {profile.weight_goal !== 'maintain' && (
               <div style={{ marginBottom: '24px' }}>
                 <label style={labelStyle}>Target weight change per month (kg)</label>
-                <input type="number" step="0.5" value={profile.kg_per_month} onChange={(e) => setProfile({...profile, kg_per_month: Number(e.target.value)})} style={inputStyle} />
+                <input type="number" step="0.5" value={profile.kg_per_month} onChange={(e) => setProfile({ ...profile, kg_per_month: Number(e.target.value) })} style={inputStyle} />
               </div>
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', backgroundColor: 'rgba(255,255,255,0.02)', padding: '20px', borderRadius: '16px', border: '1px dashed var(--border-subtle)' }}>
-              <div><label style={{...labelStyle, color: '#3b82f6'}}>Target Calories</label><input type="number" value={profile.target_calories} onChange={e => setProfile({...profile, target_calories: Number(e.target.value)})} style={{...inputStyle, border: '1px solid rgba(59, 130, 246, 0.3)'}} /></div>
-              <div><label style={{...labelStyle, color: '#ef4444'}}>Target Protein (g)</label><input type="number" value={profile.target_protein} onChange={e => setProfile({...profile, target_protein: Number(e.target.value)})} style={{...inputStyle, border: '1px solid rgba(239, 68, 68, 0.3)'}} /></div>
-              <div><label style={{...labelStyle, color: '#22c55e'}}>Target Carbs (g)</label><input type="number" value={profile.target_carbs} onChange={e => setProfile({...profile, target_carbs: Number(e.target.value)})} style={{...inputStyle, border: '1px solid rgba(34, 197, 94, 0.3)'}} /></div>
+              <div><label style={{ ...labelStyle, color: '#3b82f6' }}>Target Calories</label><input type="number" value={profile.target_calories} onChange={e => setProfile({ ...profile, target_calories: Number(e.target.value) })} style={{ ...inputStyle, border: '1px solid rgba(59, 130, 246, 0.3)' }} /></div>
+              <div><label style={{ ...labelStyle, color: '#ef4444' }}>Target Protein (g)</label><input type="number" value={profile.target_protein} onChange={e => setProfile({ ...profile, target_protein: Number(e.target.value) })} style={{ ...inputStyle, border: '1px solid rgba(239, 68, 68, 0.3)' }} /></div>
+              <div><label style={{ ...labelStyle, color: '#22c55e' }}>Target Carbs (g)</label><input type="number" value={profile.target_carbs} onChange={e => setProfile({ ...profile, target_carbs: Number(e.target.value) })} style={{ ...inputStyle, border: '1px solid rgba(34, 197, 94, 0.3)' }} /></div>
             </div>
           </div>
 
           {/* 3. Mindset */}
           <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)' }}>
             <h3 style={{ margin: '0 0 20px 0', fontSize: '18px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '10px' }}><span>🧠</span> Mindset & Context</h3>
-            <div style={{ marginBottom: '24px' }}><label style={labelStyle}>The Big Picture Goals</label><textarea value={profile.big_goals} onChange={e => setProfile({...profile, big_goals: e.target.value})} style={{...inputStyle, minHeight: '100px'}} /></div>
-            <div><label style={labelStyle}>Free Text Bio (Context for AI)</label><textarea value={profile.bio} onChange={e => setProfile({...profile, bio: e.target.value})} style={{...inputStyle, minHeight: '150px'}} /></div>
+            <div style={{ marginBottom: '24px' }}><label style={labelStyle}>The Big Picture Goals</label><textarea value={profile.big_goals} onChange={e => setProfile({ ...profile, big_goals: e.target.value })} style={{ ...inputStyle, minHeight: '100px' }} /></div>
+            <div><label style={labelStyle}>Free Text Bio (Context for AI)</label><textarea value={profile.bio} onChange={e => setProfile({ ...profile, bio: e.target.value })} style={{ ...inputStyle, minHeight: '150px' }} /></div>
           </div>
 
           {/* 4. Security */}
@@ -258,8 +258,8 @@ function ProfileContent() {
             <h3 style={{ margin: '0 0 20px 0', fontSize: '18px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '10px' }}><span>🔒</span> Security</h3>
             {passwordMessage.text && <div style={{ padding: '12px', borderRadius: '8px', marginBottom: '16px', color: passwordMessage.type === 'error' ? '#fca5a5' : '#86efac' }}>{passwordMessage.text}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '20px', alignItems: 'end' }}>
-              <div><label style={labelStyle}>New Password</label><input type="password" value={passwordState.newPassword} onChange={e => setPasswordState({...passwordState, newPassword: e.target.value})} style={inputStyle} /></div>
-              <div><label style={labelStyle}>Confirm</label><input type="password" value={passwordState.confirmPassword} onChange={e => setPasswordState({...passwordState, confirmPassword: e.target.value})} style={inputStyle} /></div>
+              <div><label style={labelStyle}>New Password</label><input type="password" value={passwordState.newPassword} onChange={e => setPasswordState({ ...passwordState, newPassword: e.target.value })} style={inputStyle} /></div>
+              <div><label style={labelStyle}>Confirm</label><input type="password" value={passwordState.confirmPassword} onChange={e => setPasswordState({ ...passwordState, confirmPassword: e.target.value })} style={inputStyle} /></div>
               <button onClick={handleUpdatePassword} style={{ padding: '14px 24px', backgroundColor: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer', height: '50px' }}>Update</button>
             </div>
           </div>
@@ -268,20 +268,20 @@ function ProfileContent() {
           <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid rgba(239, 68, 68, 0.5)' }}>
             <h3 style={{ margin: '0 0 20px 0', fontSize: '18px', color: '#ef4444', display: 'flex', alignItems: 'center', gap: '10px' }}><span>⚠️</span> Danger Zone</h3>
             {!showDeleteConfirm ? (
-               <button onClick={() => setShowDeleteConfirm(true)} style={{ backgroundColor: 'transparent', color: '#ef4444', border: '1px solid #ef4444', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Delete Profile</button>
+              <button onClick={() => setShowDeleteConfirm(true)} style={{ backgroundColor: 'transparent', color: '#ef4444', border: '1px solid #ef4444', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Delete Profile</button>
             ) : (
-               <div>
-                 <p style={{ color: '#ef4444', fontSize: '14px', marginBottom: '20px', fontWeight: 'bold' }}>Confirm deletion with password.</p>
-                 {deleteMessage.text && <div style={{ color: '#fca5a5', marginBottom: '10px' }}>{deleteMessage.text}</div>}
-                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
-                   <input type="password" placeholder="Password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} style={inputStyle} />
-                   <input type="password" placeholder="Confirm Password" value={confirmDeletePassword} onChange={e => setConfirmDeletePassword(e.target.value)} style={inputStyle} />
-                 </div>
-                 <div style={{ display: 'flex', gap: '12px' }}>
-                   <button onClick={handleDeleteProfile} style={{ backgroundColor: '#ef4444', color: 'white', border: 'none', padding: '12px 24px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Confirm Deletion</button>
-                   <button onClick={() => { setShowDeleteConfirm(false); setDeleteMessage({text: '', type: ''}); }} style={{ backgroundColor: 'transparent', color: 'var(--text-muted)', border: '1px solid var(--border-medium)', padding: '12px 24px', borderRadius: '8px', cursor: 'pointer' }}>Cancel</button>
-                 </div>
-               </div>
+              <div>
+                <p style={{ color: '#ef4444', fontSize: '14px', marginBottom: '20px', fontWeight: 'bold' }}>Confirm deletion with password.</p>
+                {deleteMessage.text && <div style={{ color: '#fca5a5', marginBottom: '10px' }}>{deleteMessage.text}</div>}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                  <input type="password" placeholder="Password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} style={inputStyle} />
+                  <input type="password" placeholder="Confirm Password" value={confirmDeletePassword} onChange={e => setConfirmDeletePassword(e.target.value)} style={inputStyle} />
+                </div>
+                <div style={{ display: 'flex', gap: '12px' }}>
+                  <button onClick={handleDeleteProfile} style={{ backgroundColor: '#ef4444', color: 'white', border: 'none', padding: '12px 24px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Confirm Deletion</button>
+                  <button onClick={() => { setShowDeleteConfirm(false); setDeleteMessage({ text: '', type: '' }); }} style={{ backgroundColor: 'transparent', color: 'var(--text-muted)', border: '1px solid var(--border-medium)', padding: '12px 24px', borderRadius: '8px', cursor: 'pointer' }}>Cancel</button>
+                </div>
+              </div>
             )}
           </div>
 
