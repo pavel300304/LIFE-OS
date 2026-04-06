@@ -47,6 +47,9 @@ function FinanceContent() {
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [transferData, setTransferData] = useState({ fromAccountId: '', toAccountId: '', amount: '', note: 'Transfer' });
 
+  const [accountToDelete, setAccountToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deleteHasConflict, setDeleteHasConflict] = useState(false);
+
   const [transactionForm, setTransactionForm] = useState({ type: 'expense', amount: '', account_id: '', category_id: '', note: '' });
 
   const [isHoveringTransactions, setIsHoveringTransactions] = useState(false);
@@ -227,6 +230,20 @@ function FinanceContent() {
   };
 
   const addAccount = async () => { /* Code remains unchanged */ const { data: { user } } = await supabase.auth.getUser(); if (!user || !newAccount.name) return; const { data } = await supabase.from('finance_accounts').insert([{ ...newAccount, user_id: user.id }]).select().single(); if (data) setAccounts([...accounts, data]); setIsAccountModalOpen(false); setNewAccount({ name: '', emoji: '🏦', balance: 0 }); };
+  const deleteAccount = async (id: string, cascade: boolean) => {
+    if (cascade) {
+      await supabase.from('finance_transactions').delete().eq('account_id', id);
+    }
+    const { error } = await supabase.from('finance_accounts').delete().eq('id', id);
+    if (error) {
+      setDeleteHasConflict(true);
+      return;
+    }
+    setAccounts(prev => prev.filter(a => a.id !== id));
+    setTransactions(prev => prev.filter(t => t.account_id !== id));
+    setAccountToDelete(null);
+    setDeleteHasConflict(false);
+  };
   const updateAccountBalance = async (id: string, newBalance: number) => { setAccounts(prev => prev.map(acc => acc.id === id ? { ...acc, balance: newBalance } : acc)); await supabase.from('finance_accounts').update({ balance: newBalance }).eq('id', id); };
   const addCategory = async () => { /* Code remains unchanged */ const { data: { user } } = await supabase.auth.getUser(); if (!user || !newCategory.name) return; const { data } = await supabase.from('finance_categories').insert([{ ...newCategory, user_id: user.id }]).select().single(); if (data) setCategories([...categories, data]); setIsCategoryModalOpen(false); setNewCategory({ name: '', emoji: '🛒', type: 'expense', budget: 1000 }); };
   const saveEditedBudget = async () => { /* Code remains unchanged */ if (!editingCategory) return; const numBudget = Number(editingCategory.budget); await supabase.from('finance_categories').update({ budget: numBudget }).eq('id', editingCategory.id); setCategories(categories.map(c => c.id === editingCategory.id ? { ...c, budget: numBudget } : c)); setIsEditCategoryModalOpen(false); setEditingCategory(null); };
@@ -429,6 +446,7 @@ function FinanceContent() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                            <span style={{ color: acc.balance >= 0 ? '#22c55e' : '#ef4444', fontSize: '15px', fontWeight: 'bold' }}>₪{Number(acc.balance).toLocaleString()}</span>
                            <button onClick={() => { setAdjustData({ accountId: acc.id, newBalance: acc.balance, categoryId: '', note: 'Balance Adjustment' }); setIsAdjustModalOpen(true); }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '12px' }}>✏️</button>
+                           <button onClick={() => { setDeleteHasConflict(false); setAccountToDelete({ id: acc.id, name: acc.name }); }} title="Delete account" style={{ background: 'rgba(239,68,68,0.1)', border: 'none', borderRadius: '6px', color: '#ef4444', cursor: 'pointer', fontSize: '11px', padding: '3px 6px', fontWeight: 'bold', lineHeight: 1 }}>✕</button>
                         </div>
                      </div>
                   ))}
@@ -460,7 +478,7 @@ function FinanceContent() {
                     {categories.filter(c => c.type === transactionForm.type).map(c => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
                  </select>
 
-                 <input type="text" placeholder="Note (optional)" value={transactionForm.note} onChange={e => setTransactionForm({...transactionForm, note: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px' }} />
+                 <input dir="auto" type="text" placeholder="Note (optional)" value={transactionForm.note} onChange={e => setTransactionForm({...transactionForm, note: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px' }} />
 
                  <button disabled={!transactionForm.amount || !transactionForm.account_id || !transactionForm.category_id} onClick={logTransaction} style={{ width: '100%', backgroundColor: transactionForm.type === 'expense' ? '#ef4444' : '#22c55e', color: 'var(--text-primary)', border: 'none', borderRadius: '12px', padding: '14px', fontWeight: 'bold', cursor: (!transactionForm.amount || !transactionForm.account_id || !transactionForm.category_id) ? 'not-allowed' : 'pointer', opacity: (!transactionForm.amount || !transactionForm.account_id || !transactionForm.category_id) ? 0.5 : 1, transition: 'all 0.2s', marginTop: '10px' }}>Log {transactionForm.type === 'expense' ? 'Expense' : 'Income'}</button>
                </div>
@@ -648,7 +666,7 @@ function FinanceContent() {
                  ))}
               </div>
               <label style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: 'bold' }}>Account Name</label>
-              <input type="text" placeholder="e.g. Bank Leumi" value={newAccount.name} onChange={e => setNewAccount({...newAccount, name: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: 'none', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', fontSize: '14px', outline: 'none', marginBottom: '16px' }} />
+              <input dir="auto" type="text" placeholder="e.g. Bank Leumi" value={newAccount.name} onChange={e => setNewAccount({...newAccount, name: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: 'none', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', fontSize: '14px', outline: 'none', marginBottom: '16px' }} />
               <label style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: 'bold' }}>Initial Balance (₪)</label>
               <input type="number" value={newAccount.balance} onChange={e => setNewAccount({...newAccount, balance: Number(e.target.value)})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: 'none', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', fontSize: '16px', marginBottom: '24px', outline: 'none' }} />
               <div style={{ display: 'flex', gap: '12px' }}>
@@ -674,7 +692,7 @@ function FinanceContent() {
                  ))}
               </div>
               <label style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: 'bold' }}>Category Name</label>
-              <input type="text" placeholder="e.g. Travel" value={newCategory.name} onChange={e => setNewCategory({...newCategory, name: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: 'none', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', fontSize: '14px', outline: 'none', marginBottom: '16px' }} />
+              <input dir="auto" type="text" placeholder="e.g. Travel" value={newCategory.name} onChange={e => setNewCategory({...newCategory, name: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: 'none', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', fontSize: '14px', outline: 'none', marginBottom: '16px' }} />
               {newCategory.type === 'expense' && (
                  <>
                   <label style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px', fontWeight: 'bold' }}>Monthly Budget Target (₪)</label>
@@ -770,6 +788,32 @@ function FinanceContent() {
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button onClick={() => setIsTransferModalOpen(false)} style={{ flex: 1, background: 'none', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold' }}>Cancel</button>
                 <button disabled={!transferData.fromAccountId || !transferData.toAccountId || !transferData.amount} onClick={executeTransfer} style={{ flex: 2, backgroundColor: '#3b82f6', color: 'var(--text-primary)', border: 'none', borderRadius: '12px', padding: '12px', cursor: (!transferData.fromAccountId || !transferData.toAccountId || !transferData.amount) ? 'not-allowed' : 'pointer', fontWeight: 'bold', opacity: (!transferData.fromAccountId || !transferData.toAccountId || !transferData.amount) ? 0.5 : 1 }}>Execute Transfer</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {accountToDelete && (
+          <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+            <div className="modal-content" style={{ backgroundColor: 'var(--bg-main)', width: '100%', maxWidth: '350px', borderRadius: '24px', padding: '28px', border: '1px solid var(--border-medium)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', backgroundColor: 'rgba(239,68,68,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>🗑️</div>
+                <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '18px', fontWeight: 'bold' }}>Delete Account</h3>
+              </div>
+              {!deleteHasConflict ? (
+                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.6 }}>
+                  Are you sure you want to delete <strong style={{ color: 'var(--text-primary)' }}>{accountToDelete.name}</strong>? This will remove it from your list. This action cannot be undone.
+                </p>
+              ) : (
+                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.6 }}>
+                  <strong style={{ color: '#ef4444' }}>{accountToDelete.name}</strong> has existing transactions. Delete the account and <strong style={{ color: 'var(--text-primary)' }}>all its transaction history</strong>?
+                </p>
+              )}
+              <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
+                <button onClick={() => { setAccountToDelete(null); setDeleteHasConflict(false); }} style={{ flex: 1, background: 'none', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}>Cancel</button>
+                <button onClick={() => deleteAccount(accountToDelete.id, deleteHasConflict)} style={{ flex: 2, backgroundColor: '#ef4444', color: 'white', border: 'none', borderRadius: '12px', padding: '12px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}>
+                  {deleteHasConflict ? 'Delete Everything' : 'Delete Account'}
+                </button>
               </div>
             </div>
           </div>

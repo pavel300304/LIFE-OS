@@ -5,7 +5,7 @@ import { useState, useEffect, Suspense } from "react";
 import { supabase } from "../../lib/supabase";
 
 function NutritionContent() {
-  const router = useRouter(); 
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -38,9 +38,10 @@ function NutritionContent() {
 
   // --- States ---
   const [goals, setGoals] = useState({ calories: 2000, protein: 150, carbs: 200, fat: 70 });
+  const [profile, setProfile] = useState<any>(null);
   const [logs, setLogs] = useState<any[]>([]);
   const [dailyScore, setDailyScore] = useState(0);
-  
+
   // AI Logging
   const [foodInput, setFoodInput] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -63,37 +64,39 @@ function NutritionContent() {
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { router.push('/login'); return; }
-      
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { router.push('/login'); return; }
+      const user = session.user;
+
       const logsPromise = supabase.from('nutrition_logs').select('*').eq('user_id', user.id).eq('date', selectedDate).order('created_at', { ascending: false });
-      
+
       // מושכים את היעדים ישירות מטבלת הפרופיל
       const profilePromise = supabase.from('user_profiles').select('*').eq('id', user.id).single();
       const summaryPromise = supabase.from('nutrition_summaries').select('score, summary_text').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
-      
-      const [{data: logsData}, {data: profileData}, {data: summaryData}] = await Promise.all([logsPromise, profilePromise, summaryPromise]);
-      
+
+      const [{ data: logsData }, { data: profileData }, { data: summaryData }] = await Promise.all([logsPromise, profilePromise, summaryPromise]);
+
       if (logsData) setLogs(logsData);
-      
+
       if (summaryData) {
-         setDailyScore(Number(summaryData.score) || 0);
-         setDailySummary(summaryData.summary_text || "");
+        setDailyScore(Number(summaryData.score) || 0);
+        setDailySummary(summaryData.summary_text || "");
       } else {
-         setDailyScore(0);
-         setDailySummary("");
+        setDailyScore(0);
+        setDailySummary("");
       }
-      
+
       // הגדרת היעדים בסטייט של העמוד מתוך הפרופיל
       if (profileData) {
-         const calories = profileData.target_calories || 2000;
-         const protein = profileData.target_protein || 150;
-         const carbs = profileData.target_carbs || 200;
-         const fat = Math.round((calories - (protein * 4) - (carbs * 4)) / 9); 
-         
-         setGoals({ calories, protein, carbs, fat });
+        setProfile(profileData);
+        const calories = profileData.target_calories || 2000;
+        const protein = profileData.target_protein || 150;
+        const carbs = profileData.target_carbs || 200;
+        const fat = Math.round((calories - (protein * 4) - (carbs * 4)) / 9);
+
+        setGoals({ calories, protein, carbs, fat });
       }
-      
+
       setAiClarificationAlert("");
       setIsLoading(false);
     };
@@ -101,7 +104,7 @@ function NutritionContent() {
   }, [selectedDate, router]);
 
   const consumed = logs.reduce((acc, log) => ({
-    calories: acc.calories + (Number(log.protein) * 4 + Number(log.carbs) * 4 + Number(log.fat) * 9),
+    calories: acc.calories + Number(log.calories),
     protein: acc.protein + Number(log.protein),
     carbs: acc.carbs + Number(log.carbs),
     fat: acc.fat + Number(log.fat),
@@ -121,30 +124,30 @@ function NutritionContent() {
       const currentTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
       const response = await fetch('/api/analyze-food', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, time: currentTime, consumed, goals })
+        body: JSON.stringify({ text, time: currentTime, consumed, goals, profile: profile || {} })
       });
       if (!response.ok) throw new Error('API request failed');
       const result = await response.json();
 
       if (result.needs_clarification) {
-          setAiClarificationAlert(result.clarification_message);
-          setIsAnalyzing(false); return;
+        setAiClarificationAlert(result.clarification_message);
+        setIsAnalyzing(false); return;
       }
       const { calories, protein, carbs, fat, meal_type, meal_size, ai_opinion, ai_recommendation } = result;
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data } = await supabase.from('nutrition_logs').insert([{
-          user_id: user.id, date: selectedDate, food_text: text, 
+          user_id: user.id, date: selectedDate, food_text: text,
           calories: calories || 0, protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
           meal_type: meal_type || 'Snack', meal_size: meal_size || 'Snack',
           ai_opinion: ai_opinion || 'Good job tracking your food!', ai_recommendation: ai_recommendation || 'Keep it balanced for your next meal.'
         }]).select().single();
-        if (data) setLogs([data, ...logs].sort((a,b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+        if (data) setLogs([data, ...logs].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
       }
       setFoodInput("");
-    } catch (error) { 
-      console.error(error); 
-      setAiClarificationAlert("אופס! הייתה בעיה בתקשורת עם ה-AI. נסה שוב."); 
+    } catch (error) {
+      console.error(error);
+      setAiClarificationAlert("אופס! הייתה בעיה בתקשורת עם ה-AI. נסה שוב.");
     } finally { setIsAnalyzing(false); }
   };
 
@@ -159,7 +162,7 @@ function NutritionContent() {
         meal_type: 'Manual', meal_size: 'Custom',
         ai_opinion: 'Manually logged meal.', ai_recommendation: 'Keep tracking your daily intake.'
       }]).select().single();
-      if (data) setLogs([data, ...logs].sort((a,b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+      if (data) setLogs([data, ...logs].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
       setManualLog({ name: '', calories: '', protein: '', carbs: '', fat: '' });
     }
   };
@@ -171,7 +174,7 @@ function NutritionContent() {
 
   const openEditModal = (log: any) => {
     const d = new Date(log.created_at);
-    const timeStr = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+    const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
     setEditingLog({
       id: log.id, food_text: log.food_text,
       calories: log.calories, protein: log.protein, carbs: log.carbs, fat: log.fat,
@@ -183,13 +186,13 @@ function NutritionContent() {
     if (!editingLog) return;
     const newTimestamp = new Date(`${editingLog.date}T${editingLog.time}:00`).toISOString();
     const { data, error } = await supabase.from('nutrition_logs').update({
-       food_text: editingLog.food_text, calories: editingLog.calories,
-       protein: editingLog.protein, carbs: editingLog.carbs, fat: editingLog.fat,
-       created_at: newTimestamp
+      food_text: editingLog.food_text, calories: editingLog.calories,
+      protein: editingLog.protein, carbs: editingLog.carbs, fat: editingLog.fat,
+      created_at: newTimestamp
     }).eq('id', editingLog.id).select().single();
 
     if (data) {
-       setLogs(logs.map(l => l.id === editingLog.id ? data : l).sort((a,b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+      setLogs(logs.map(l => l.id === editingLog.id ? data : l).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
     }
     setEditingLog(null);
   };
@@ -197,44 +200,81 @@ function NutritionContent() {
   const generateDailySummary = async () => {
     setIsSummarizing(true);
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("No user");
+
+      const { data: profileData } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single();
+
       const response = await fetch('/api/summarize-day', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logs, consumed, goals, date: selectedDate })
+        body: JSON.stringify({
+          date: selectedDate,
+          nutrition: {
+            calories: consumed.calories,
+            protein: consumed.protein,
+            carbs: consumed.carbs,
+            fat: consumed.fat,
+            goalCalories: goals.calories,
+            goalProtein: goals.protein,
+            goalCarbs: goals.carbs,
+            goalFat: goals.fat,
+            meals: logs.map(log => {
+              const d = new Date(log.created_at);
+              const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+              return {
+                food: log.food_text,
+                time: timeStr,
+                meal_type: log.meal_type,
+                calories: Number(log.calories),
+                protein: Number(log.protein),
+                carbs: Number(log.carbs),
+                fat: Number(log.fat),
+              };
+            }),
+          },
+          profile: profileData || {},
+        })
       });
       if (!response.ok) throw new Error('API failed');
       const result = await response.json();
-      
+
       const finalSummary = result.daily_summary || result.summary || "";
-      let finalScore = Number(result.score);
-      
-      const scoreMatch = finalSummary.match(/(\d{1,3})\s*\/\s*100/);
-      if (scoreMatch && scoreMatch[1]) {
-          finalScore = Number(scoreMatch[1]);
-      } else if (!finalScore || isNaN(finalScore)) {
-          const calPercent = Math.min((consumed.calories / goals.calories) * 100, 100);
-          const proPercent = Math.min((consumed.protein / goals.protein) * 100, 100);
-          finalScore = Math.round((calPercent * 0.4) + (proPercent * 0.6));
-          if (finalScore === 0 && logs.length > 0) finalScore = 75; 
+      let finalScore = parseInt(String(result.score), 10);
+
+      if (isNaN(finalScore)) {
+        const scoreMatch = finalSummary.match(/(\d{1,3})\s*\/\s*100/);
+        if (scoreMatch && scoreMatch[1]) {
+          finalScore = parseInt(scoreMatch[1], 10);
+        }
+      }
+      if (isNaN(finalScore) || finalScore === 0) {
+        const calPercent = Math.min((consumed.calories / goals.calories) * 100, 100);
+        const proPercent = Math.min((consumed.protein / goals.protein) * 100, 100);
+        finalScore = Math.round((calPercent * 0.4) + (proPercent * 0.6));
+        if (finalScore === 0 && logs.length > 0) finalScore = 75;
       }
 
       setDailySummary(finalSummary);
       setDailyScore(finalScore);
-      
-      const { data: { user } } = await supabase.auth.getUser();
+
       if (user && finalSummary) {
-         await supabase.from('nutrition_summaries').delete().eq('user_id', user.id).eq('date', selectedDate);
-         const { error: dbError } = await supabase.from('nutrition_summaries').insert([{ 
-           user_id: user.id, date: selectedDate, 
-           summary_text: finalSummary, score: finalScore 
-         }]);
-         if (dbError) throw new Error('DB_SAVE_FAILED');
+        await supabase.from('nutrition_summaries').delete().eq('user_id', user.id).eq('date', selectedDate);
+        const { error: dbError } = await supabase.from('nutrition_summaries').insert([{
+          user_id: user.id, date: selectedDate,
+          summary_text: finalSummary, score: finalScore
+        }]);
+        if (dbError) throw new Error('DB_SAVE_FAILED');
       }
-    } catch (error: any) { 
-      console.error(error); 
+    } catch (error: any) {
+      console.error(error);
       setDailySummary("**שגיאת מערכת!** 🚨\n\nלא הצלחנו לייצר או לשמור את הסיכום.");
       setDailyScore(0);
-    } finally { 
-      setIsSummarizing(false); 
+    } finally {
+      setIsSummarizing(false);
     }
   };
 
@@ -302,11 +342,11 @@ function NutritionContent() {
 
   return (
     <div style={{ display: 'flex', backgroundColor: 'var(--bg-main)', minHeight: '100vh', color: 'var(--text-secondary)', fontFamily: 'Inter, sans-serif' }}>
-      
+
       <Sidebar />
 
       <main className="main-content" style={{ marginLeft: isSidebarOpen ? '260px' : '80px', transition: 'margin-left 0.3s ease', flex: 1, padding: '40px 60px', backgroundImage: 'radial-gradient(circle at top right, #064e3b22, #0f0f13)', minHeight: '100vh', overflowY: 'auto' }}>
-        
+
         <div className="mobile-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '40px' }}>
           <div>
             <h2 style={{ fontSize: '32px', margin: '0 0 8px 0', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -314,16 +354,16 @@ function NutritionContent() {
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>Track your food precisely. Keep your macros aligned with your physical goals.</p>
           </div>
-          
+
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <button onClick={() => changeDate(-1)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px 15px', borderRadius: '12px', fontSize: '18px', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.backgroundColor='var(--border-subtle)'} onMouseLeave={e => e.currentTarget.style.backgroundColor='var(--bg-card)'}>←</button>
-            
+            <button onClick={() => changeDate(-1)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px 15px', borderRadius: '12px', fontSize: '18px', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--border-subtle)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'var(--bg-card)'}>←</button>
+
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: 'var(--bg-card)', padding: '10px 14px', borderRadius: '16px', border: '1px solid rgba(34, 197, 94, 0.3)', boxShadow: '0 0 15px rgba(34, 197, 94, 0.1)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                 <span style={{ fontSize: '16px', fontWeight: '700', letterSpacing: '1px', color: 'var(--text-primary)' }}>{formatDateDisplay(selectedDate)}</span>
-                 {dailyScore > 0 && <span style={{ fontSize: '12px', fontWeight: '900', color: getScoreColor(dailyScore), marginTop: '4px' }}>Food Score: {dailyScore}/100</span>}
+                <span style={{ fontSize: '16px', fontWeight: '700', letterSpacing: '1px', color: 'var(--text-primary)' }}>{formatDateDisplay(selectedDate)}</span>
+                {dailyScore > 0 && <span style={{ fontSize: '12px', fontWeight: '900', color: getScoreColor(dailyScore), marginTop: '4px' }}>Food Score: {dailyScore}/100</span>}
               </div>
-              <div 
+              <div
                 onClick={(e) => { const input = e.currentTarget.querySelector('input') as any; if (isCalendarOpen) { input?.blur(); setIsCalendarOpen(false); } else { input?.showPicker(); setIsCalendarOpen(true); } }}
                 style={{ position: 'relative', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(34, 197, 94, 0.15)', padding: '8px', borderRadius: '10px', transition: 'all 0.2s' }}
               >
@@ -332,7 +372,7 @@ function NutritionContent() {
               </div>
             </div>
 
-            <button onClick={() => changeDate(1)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px 15px', borderRadius: '12px', fontSize: '18px', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.backgroundColor='var(--border-subtle)'} onMouseLeave={e => e.currentTarget.style.backgroundColor='var(--bg-card)'}>→</button>
+            <button onClick={() => changeDate(1)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px 15px', borderRadius: '12px', fontSize: '18px', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--border-subtle)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'var(--bg-card)'}>→</button>
           </div>
         </div>
 
@@ -364,54 +404,54 @@ function NutritionContent() {
         </div>
 
         <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', marginBottom: '50px', alignItems: 'stretch' }}>
-          
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                 <h3 style={{ margin: 0, fontSize: '18px', color: '#22c55e', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                   {inputMode === 'ai' ? <span style={{ animation: isAnalyzing ? 'pulseGlow 1s infinite' : 'none' }}>✨ AI Meal Logger</span> : <span>✍️ Manual Log</span>}
-                 </h3>
-                 <div style={{ display: 'flex', backgroundColor: 'var(--bg-card-hover)', borderRadius: '12px', padding: '4px' }}>
-                    <button onClick={() => setInputMode('ai')} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', backgroundColor: inputMode === 'ai' ? '#22c55e' : 'transparent', color: inputMode === 'ai' ? 'var(--bg-main)' : 'var(--text-muted)', transition: 'all 0.2s' }}>AI Track</button>
-                    <button onClick={() => setInputMode('manual')} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', backgroundColor: inputMode === 'manual' ? '#3b82f6' : 'transparent', color: inputMode === 'manual' ? 'var(--bg-main)' : 'var(--text-muted)', transition: 'all 0.2s' }}>Manual</button>
-                 </div>
+                <h3 style={{ margin: 0, fontSize: '18px', color: '#22c55e', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {inputMode === 'ai' ? <span style={{ animation: isAnalyzing ? 'pulseGlow 1s infinite' : 'none' }}>✨ AI Meal Logger</span> : <span>✍️ Manual Log</span>}
+                </h3>
+                <div style={{ display: 'flex', backgroundColor: 'var(--bg-card-hover)', borderRadius: '12px', padding: '4px' }}>
+                  <button onClick={() => setInputMode('ai')} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', backgroundColor: inputMode === 'ai' ? '#22c55e' : 'transparent', color: inputMode === 'ai' ? 'var(--bg-main)' : 'var(--text-muted)', transition: 'all 0.2s' }}>AI Track</button>
+                  <button onClick={() => setInputMode('manual')} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', backgroundColor: inputMode === 'manual' ? '#3b82f6' : 'transparent', color: inputMode === 'manual' ? 'var(--bg-main)' : 'var(--text-muted)', transition: 'all 0.2s' }}>Manual</button>
+                </div>
               </div>
 
               {inputMode === 'ai' ? (
-                 <>
-                   <div style={{ display: 'flex', gap: '12px' }}>
-                     <input 
-                       type="text" disabled={isAnalyzing}
-                       placeholder="e.g., 200g chicken breast and a cup of rice..." 
-                       value={foodInput} onChange={(e) => setFoodInput(e.target.value)} 
-                       onKeyDown={(e) => e.key === 'Enter' && foodInput && analyzeFoodWithAI(foodInput)}
-                       style={{ flex: 1, backgroundColor: 'var(--bg-card)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '16px', padding: '16px 20px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} 
-                     />
-                     <button 
-                       disabled={!foodInput || isAnalyzing} onClick={() => analyzeFoodWithAI(foodInput)} 
-                       style={{ backgroundColor: '#22c55e', color: 'var(--bg-main)', border: 'none', borderRadius: '16px', padding: '0 30px', cursor: isAnalyzing ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '16px', transition: 'all 0.2s', opacity: (!foodInput || isAnalyzing) ? 0.5 : 1 }}
-                     >
-                       {isAnalyzing ? '...' : 'Log'}
-                     </button>
-                   </div>
-                   {aiClarificationAlert && (
-                      <div style={{ color: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '16px', borderRadius: '12px', marginTop: '16px', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
-                         🤖 AI: {aiClarificationAlert}
-                      </div>
-                   )}
-                   <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '16px', textAlign: 'center' }}>⚠️ AI-generated macro estimates may require your review.</div>
-                 </>
-              ) : (
-                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                    <input type="text" placeholder="Food name (e.g. Protein Shake)" value={manualLog.name} onChange={e => setManualLog({...manualLog, name: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid rgba(59, 130, 246, 0.3)', borderRadius: '12px', padding: '16px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} />
-                    <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-                       <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Calories</label><input type="number" placeholder="0" value={manualLog.calories} onChange={e => setManualLog({...manualLog, calories: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
-                       <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Protein (g)</label><input type="number" placeholder="0" value={manualLog.protein} onChange={e => setManualLog({...manualLog, protein: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
-                       <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Carbs (g)</label><input type="number" placeholder="0" value={manualLog.carbs} onChange={e => setManualLog({...manualLog, carbs: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
-                       <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Fat (g)</label><input type="number" placeholder="0" value={manualLog.fat} onChange={e => setManualLog({...manualLog, fat: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
+                <>
+                  <div style={{ display: 'flex', gap: '12px' }}>
+                    <input
+                      dir="auto" type="text" disabled={isAnalyzing}
+                      placeholder="e.g., 200g chicken breast and a cup of rice..."
+                      value={foodInput} onChange={(e) => setFoodInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && foodInput && analyzeFoodWithAI(foodInput)}
+                      style={{ flex: 1, backgroundColor: 'var(--bg-card)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '16px', padding: '16px 20px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }}
+                    />
+                    <button
+                      disabled={!foodInput || isAnalyzing} onClick={() => analyzeFoodWithAI(foodInput)}
+                      style={{ backgroundColor: '#22c55e', color: 'var(--bg-main)', border: 'none', borderRadius: '16px', padding: '0 30px', cursor: isAnalyzing ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '16px', transition: 'all 0.2s', opacity: (!foodInput || isAnalyzing) ? 0.5 : 1 }}
+                    >
+                      {isAnalyzing ? '...' : 'Log'}
+                    </button>
+                  </div>
+                  {aiClarificationAlert && (
+                    <div style={{ color: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '16px', borderRadius: '12px', marginTop: '16px', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                      🤖 AI: {aiClarificationAlert}
                     </div>
-                    <button disabled={!manualLog.name} onClick={addManualLog} style={{ backgroundColor: '#3b82f6', color: 'var(--text-primary)', border: 'none', borderRadius: '12px', padding: '16px', cursor: !manualLog.name ? 'not-allowed' : 'pointer', fontWeight: 'bold', fontSize: '16px', opacity: !manualLog.name ? 0.5 : 1 }}>Add Manual Log</button>
-                 </div>
+                  )}
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '16px', textAlign: 'center' }}>⚠️ AI-generated macro estimates may require your review.</div>
+                </>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  <input dir="auto" type="text" placeholder="Food name (e.g. Protein Shake)" value={manualLog.name} onChange={e => setManualLog({ ...manualLog, name: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid rgba(59, 130, 246, 0.3)', borderRadius: '12px', padding: '16px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} />
+                  <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+                    <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Calories</label><input type="number" placeholder="0" value={manualLog.calories} onChange={e => setManualLog({ ...manualLog, calories: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
+                    <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Protein (g)</label><input type="number" placeholder="0" value={manualLog.protein} onChange={e => setManualLog({ ...manualLog, protein: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
+                    <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Carbs (g)</label><input type="number" placeholder="0" value={manualLog.carbs} onChange={e => setManualLog({ ...manualLog, carbs: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
+                    <div><label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 'bold' }}>Fat (g)</label><input type="number" placeholder="0" value={manualLog.fat} onChange={e => setManualLog({ ...manualLog, fat: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px', color: 'var(--text-primary)', outline: 'none', fontSize: '15px' }} /></div>
+                  </div>
+                  <button disabled={!manualLog.name} onClick={addManualLog} style={{ backgroundColor: '#3b82f6', color: 'var(--text-primary)', border: 'none', borderRadius: '12px', padding: '16px', cursor: !manualLog.name ? 'not-allowed' : 'pointer', fontWeight: 'bold', fontSize: '16px', opacity: !manualLog.name ? 0.5 : 1 }}>Add Manual Log</button>
+                </div>
               )}
             </div>
 
@@ -427,29 +467,29 @@ function NutritionContent() {
             </div>
           </div>
 
-          <div 
-             onMouseEnter={() => setIsHoveringDiary(true)}
-             onMouseLeave={() => setIsHoveringDiary(false)}
-             style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, position: 'relative', overflow: 'hidden' }}
+          <div
+            onMouseEnter={() => setIsHoveringDiary(true)}
+            onMouseLeave={() => setIsHoveringDiary(false)}
+            style={{ backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', maxHeight: '500px', minHeight: 0, position: 'relative', overflow: 'hidden' }}
           >
             <h3 style={{ margin: '0 0 20px 0', fontSize: '20px', color: 'var(--text-primary)', flexShrink: 0 }}>Today's Diary</h3>
-            <div 
-               onScroll={(e) => {
-                 const target = e.target as HTMLDivElement;
-                 setIsAtBottomDiary(Math.abs(target.scrollHeight - target.clientHeight - target.scrollTop) < 2);
-               }}
-               style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: '10px', scrollbarWidth: 'none', paddingBottom: '20px' }}
+            <div
+              onScroll={(e) => {
+                const target = e.target as HTMLDivElement;
+                setIsAtBottomDiary(Math.abs(target.scrollHeight - target.clientHeight - target.scrollTop) < 2);
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: '10px', scrollbarWidth: 'none', paddingBottom: '20px' }}
             >
               {logs.map((log) => {
-                 const d = new Date(log.created_at);
-                 const timeStr = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
-                 return (
+                const d = new Date(log.created_at);
+                const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+                return (
                   <div key={log.id} style={{ backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '16px', padding: '16px', border: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                         <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                           {timeStr} • {log.meal_type}
-                         </span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                          {timeStr} • {log.meal_type}
+                        </span>
                       </div>
                       <div style={{ color: 'var(--text-primary)', fontWeight: 'bold', fontSize: '16px', marginBottom: '10px' }}>{log.food_text}</div>
                       <div style={{ gap: '16px', fontSize: '13px', fontWeight: 'bold', backgroundColor: 'var(--bg-card-hover)', padding: '8px 12px', borderRadius: '10px', display: 'inline-flex' }}>
@@ -464,69 +504,77 @@ function NutritionContent() {
                       <button onClick={() => deleteLog(log.id)} style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: 'none', width: '32px', height: '32px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s', fontSize: '14px' }}>✕</button>
                     </div>
                   </div>
-                 )
+                )
               })}
               {logs.length === 0 && <div style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '40px', fontSize: '15px' }}>No food logged today. Start fueling.</div>}
             </div>
 
             {logs.length > 4 && !isAtBottomDiary && (
-               <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '60px', background: 'linear-gradient(to top, rgba(30, 41, 59, 1) 15%, transparent)', pointerEvents: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '15px', color: '#3b82f6', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', opacity: isHoveringDiary ? 1 : 0, transition: 'opacity 0.3s' }}>
-                  ↓ Scroll for more
-               </div>
+              <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '60px', background: 'linear-gradient(to top, rgba(30, 41, 59, 1) 15%, transparent)', pointerEvents: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '15px', color: '#3b82f6', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', opacity: isHoveringDiary ? 1 : 0, transition: 'opacity 0.3s' }}>
+                ↓ Scroll for more
+              </div>
             )}
           </div>
         </div>
 
         <div style={{ gridColumn: '1 / -1', backgroundColor: 'var(--bg-card)', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-subtle)', marginBottom: '50px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h3 style={{ margin: 0, fontSize: '18px', color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '1px' }}>📊 End of Day Summary</h3>
-                <button onClick={generateDailySummary} disabled={isSummarizing || logs.length === 0} style={{ backgroundColor: '#f59e0b', color: 'var(--bg-main)', border: 'none', borderRadius: '12px', padding: '12px 24px', cursor: (isSummarizing || logs.length === 0) ? 'not-allowed' : 'pointer', fontWeight: 'bold', transition: 'all 0.2s', opacity: (isSummarizing || logs.length === 0) ? 0.5 : 1 }}>
-                    {isSummarizing ? 'Analyzing Entire Day...' : 'Generate Daily Summary'}
-                </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '1px' }}>📊 End of Day Summary</h3>
+              {dailyScore > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: `${getScoreColor(dailyScore)}22`, border: `1px solid ${getScoreColor(dailyScore)}55`, borderRadius: '12px', padding: '6px 14px' }}>
+                  <span style={{ fontSize: '20px', fontWeight: '900', color: getScoreColor(dailyScore), lineHeight: 1 }}>{dailyScore}</span>
+                  <span style={{ fontSize: '12px', color: getScoreColor(dailyScore), fontWeight: 'bold', opacity: 0.8 }}>/100</span>
+                </div>
+              )}
             </div>
-            {dailySummary ? (
-                <div dir="rtl" style={{ color: 'var(--text-secondary)', fontSize: '15px', lineHeight: '1.8', backgroundColor: 'rgba(255,255,255,0.02)', padding: '30px', borderRadius: '16px', border: '1px solid var(--border-subtle)' }}>
-                    {formatMarkdownText(dailySummary)}
-                </div>
-            ) : (
-                <div style={{ color: 'var(--text-muted)', fontSize: '14px', textAlign: 'center', padding: '30px 0' }}>
-                    Click the button to get a ruthless, professional evaluation of your entire day's nutrition.
-                </div>
-            )}
+            <button onClick={generateDailySummary} disabled={isSummarizing || logs.length === 0} style={{ backgroundColor: '#f59e0b', color: 'var(--bg-main)', border: 'none', borderRadius: '12px', padding: '12px 24px', cursor: (isSummarizing || logs.length === 0) ? 'not-allowed' : 'pointer', fontWeight: 'bold', transition: 'all 0.2s', opacity: (isSummarizing || logs.length === 0) ? 0.5 : 1 }}>
+              {isSummarizing ? 'Analyzing...' : dailyScore > 0 ? 'Regenerate' : 'Generate Daily Summary'}
+            </button>
+          </div>
+          {dailySummary ? (
+            <div dir="rtl" style={{ color: 'var(--text-secondary)', fontSize: '15px', lineHeight: '1.8', backgroundColor: 'rgba(255,255,255,0.02)', padding: '30px', borderRadius: '16px', border: '1px solid var(--border-subtle)' }}>
+              {formatMarkdownText(dailySummary)}
+            </div>
+          ) : (
+            <div style={{ color: 'var(--text-muted)', fontSize: '14px', textAlign: 'center', padding: '30px 0' }}>
+              Click the button to get a professional evaluation of your day's nutrition.
+            </div>
+          )}
         </div>
 
         {editingLog && (
           <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
             <div style={{ backgroundColor: 'var(--bg-main)', width: '100%', maxWidth: '450px', borderRadius: '24px', padding: '30px', border: '1px solid var(--border-medium)', display: 'flex', flexDirection: 'column' }}>
               <h3 style={{ margin: '0 0 24px 0', color: 'var(--text-primary)', fontSize: '20px', textAlign: 'center' }}>Edit Meal</h3>
-              
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div>
                   <label style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Meal Description</label>
-                  <input type="text" value={editingLog.food_text} onChange={(e) => setEditingLog({...editingLog, food_text: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-medium)', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontSize: '14px' }} />
+                  <input dir="auto" type="text" value={editingLog.food_text} onChange={(e) => setEditingLog({ ...editingLog, food_text: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-medium)', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontSize: '14px' }} />
                 </div>
-                
+
                 <div>
                   <label style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Time of Meal</label>
-                  <input type="time" value={editingLog.time} onChange={(e) => setEditingLog({...editingLog, time: e.target.value})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-medium)', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontSize: '14px' }} />
+                  <input type="time" value={editingLog.time} onChange={(e) => setEditingLog({ ...editingLog, time: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-medium)', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontSize: '14px' }} />
                 </div>
 
                 <div className="mobile-grid-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '8px' }}>
                   <div>
                     <label style={{ fontSize: '12px', color: '#3b82f6', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Calories</label>
-                    <input type="number" value={editingLog.calories} onChange={(e) => setEditingLog({...editingLog, calories: Number(e.target.value)})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #3b82f6', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
+                    <input type="number" value={editingLog.calories} onChange={(e) => setEditingLog({ ...editingLog, calories: Number(e.target.value) })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #3b82f6', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
                   </div>
                   <div>
                     <label style={{ fontSize: '12px', color: '#ef4444', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Protein (g)</label>
-                    <input type="number" value={editingLog.protein} onChange={(e) => setEditingLog({...editingLog, protein: Number(e.target.value)})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #ef4444', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
+                    <input type="number" value={editingLog.protein} onChange={(e) => setEditingLog({ ...editingLog, protein: Number(e.target.value) })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #ef4444', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
                   </div>
                   <div>
                     <label style={{ fontSize: '12px', color: '#22c55e', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Carbs (g)</label>
-                    <input type="number" value={editingLog.carbs} onChange={(e) => setEditingLog({...editingLog, carbs: Number(e.target.value)})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #22c55e', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
+                    <input type="number" value={editingLog.carbs} onChange={(e) => setEditingLog({ ...editingLog, carbs: Number(e.target.value) })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #22c55e', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
                   </div>
                   <div>
                     <label style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 'bold', marginBottom: '8px', display: 'block' }}>Fat (g)</label>
-                    <input type="number" value={editingLog.fat} onChange={(e) => setEditingLog({...editingLog, fat: Number(e.target.value)})} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #f59e0b', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
+                    <input type="number" value={editingLog.fat} onChange={(e) => setEditingLog({ ...editingLog, fat: Number(e.target.value) })} style={{ width: '100%', boxSizing: 'border-box', backgroundColor: 'var(--bg-input)', border: '1px solid #f59e0b', borderRadius: '12px', color: 'var(--text-primary)', padding: '12px', outline: 'none', fontWeight: 'bold' }} />
                   </div>
                 </div>
               </div>

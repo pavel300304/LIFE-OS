@@ -20,7 +20,24 @@ export async function POST(req: Request) {
       ? `\nPAST MONTHS PERFORMANCE:\n${history.map((h: any) => `- Month: ${h.month || h.date}, Score: ${h.score}/100, Main points: ${h.summary_text?.substring(0, 250)}...`).join('\n')}`
       : "\nNo previous monthly data available.";
 
-    const prompt = `You are acting as: "${persona}".
+    const personaDefinitions: Record<string, string> = {
+      'The Drill Sergeant': 'Aggressive, tough-love, brutally direct. Zero tolerance for excuses.',
+      'The Empathetic Guide': 'Warm, supportive, emotionally intelligent. Focus on mental well-being.',
+      'The Stoic': 'Calm, philosophical, measured. Reference Stoic principles.',
+      'The Data Scientist': 'Purely analytical. Use patterns and logical observations. No emotional language.',
+      'The Zen Master': 'Peaceful, mindful, balanced. Use metaphor and gentle wisdom.',
+      'The Hype Man': 'High-energy, enthusiastic, celebratory. Every win is huge.',
+      'The Chess Master': 'Strategic and forward-thinking. Plan 5 steps ahead.',
+      'The Minimalist': 'Razor-sharp and concise. Only what truly matters.',
+      'The Wise Mentor': 'Friendly, experienced, practical. Like a trusted older sibling.',
+      'The Sarcastic Best Friend': 'Witty, playfully sarcastic, roasts with affection. Hidden warmth under the jokes.',
+      'The Corporate Executive': 'Business-minded, ROI-focused. Treats life like a Fortune 500 company. KPIs, leverage, results.',
+      'The Spiritual Guru': 'Mystical, cosmic, introspective. Speaks in terms of energy, vibrations, and inner flow.',
+    };
+    const personaDescription = personaDefinitions[persona] || personaDefinitions['The Drill Sergeant'];
+
+    const prompt = `SYSTEM ROLE: You are roleplaying as "${persona}" — an elite monthly life strategist. Persona style: ${personaDescription}
+    You MUST strictly embody this character throughout your ENTIRE response. Your tone, vocabulary, perspective, and emotional style must perfectly match "${persona}". NEVER break character, even slightly.
     Speak directly to the user (Name: ${userName}).
     You MUST write your entire response exactly in: ${language}.
     

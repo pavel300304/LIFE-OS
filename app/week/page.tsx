@@ -143,11 +143,12 @@ export default function WeekPage() {
   useEffect(() => {
     const fetchWeeklyData = async () => {
       setIsLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
         router.push('/login');
         return;
       }
+      const user = session.user;
 
       const [
         { data: weeklyTasksData }, { data: dailyTasksData }, { data: todosData }, { data: eventsData }, { data: healthData },

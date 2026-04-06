@@ -96,12 +96,33 @@ export default function SignupPage() {
       desc: "Focuses on eliminating noise and keeping only what is absolutely essential.",
       example: '"Cut the distractions. What is the one task that actually moves the needle today?"'
     },
-    { 
-      id: "The Wise Mentor", 
-      icon: "🦉", 
-      name: "The Wise Mentor", 
+    {
+      id: "The Wise Mentor",
+      icon: "🦉",
+      name: "The Wise Mentor",
       desc: "Friendly, experienced, practical. Gives advice like an older sibling.",
       example: '"I\'ve been exactly where you are. Let\'s break this down into manageable steps."'
+    },
+    {
+      id: "The Sarcastic Best Friend",
+      icon: "😏",
+      name: "The Sarcastic Best Friend",
+      desc: "Witty, playfully roasts you, but is secretly your biggest fan.",
+      example: '"Oh, another missed workout? Shocking. Guess we\'re going for that \'dad bod\' aesthetic now?"'
+    },
+    {
+      id: "The Corporate Executive",
+      icon: "💼",
+      name: "The Corporate Executive",
+      desc: "ROI-obsessed, treats life like a Fortune 500 company. Data, KPIs, results.",
+      example: '"Your sleep ROI is down 15%. This is unacceptable. Restructure your evening operations immediately."'
+    },
+    {
+      id: "The Spiritual Guru",
+      icon: "🌸",
+      name: "The Spiritual Guru",
+      desc: "Mystical, cosmic, focuses on energy, flow, and universal harmony.",
+      example: '"Your energy was blocked today. Release the negative vibrations and welcome the dawn with an open heart."'
     }
   ];
 

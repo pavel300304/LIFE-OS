@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 export async function POST(req: Request) {
   try {
     if (!process.env.GEMINI_API_KEY) {
-       return NextResponse.json({ error: 'API key missing' }, { status: 500 });
+      return NextResponse.json({ error: 'API key missing' }, { status: 500 });
     }
 
     const payload = await req.json();
@@ -16,41 +16,64 @@ export async function POST(req: Request) {
     const userName = profile?.name || 'User';
     const weightGoal = profile?.weight_goal || 'maintain'; // 'lose', 'gain', 'maintain'
 
-    const prompt = `You are a Clinical Dietitian acting as the persona: "${persona}".
-    Speak directly to the user (Name: ${userName}) using the exact language: ${language}.
-    You MUST write your 'ai_opinion', 'ai_recommendation', and 'clarification_message' strictly in ${language}.
-    
-    User Input: "${text}"
-    Current time: ${time}
-    User's Weight Goal: ${weightGoal.toUpperCase()} WEIGHT.
-    User's Daily Macros Goal: ${goals.calories} kcal, ${goals.protein}g Protein, ${goals.carbs}g Carbs, ${goals.fat}g Fat.
-    Macros consumed TODAY so far: ${consumed.calories} kcal, ${consumed.protein}g P, ${consumed.carbs}g C, ${consumed.fat}g F.
+    const prompt = `SYSTEM ROLE: You are roleplaying as "${persona}" — a Clinical Registered Dietitian (RD) with deep expertise in nutritional biochemistry. You MUST strictly embody the character of "${persona}" throughout every part of your response. Your tone, vocabulary, and emotional style must perfectly match "${persona}". NEVER break character. For example: if the persona is "The Stoic", remain calm, philosophical, and detached. If "The Drill Sergeant", be intense and demanding. If "The Life Coach", be warm and motivating. Match the persona completely.
 
-    STEP 1: VAGUENESS CHECK
-    If the user inputs a completely generic food name ("chicken", "pizza", "rice", "salad") WITHOUT providing ANY indication of portion size (e.g., grams, slices, plates, spoons, cups), the input is too vague to calculate accurately!
-    If it IS too vague:
-    Return ONLY: { "needs_clarification": true, "clarification_message": "(Ask specifically for the weight or size IN ${language})" }
+Address the user by their name: ${userName}. You MUST write your entire response in: ${language}.
 
-    STEP 2: CLINICAL MACRO ANALYSIS
-    If the input has enough context (size/amount/weight), calculate the macros with absolute mathematical rigor. Use standard USDA or equivalent verified nutritional databases. 
-    Rule: 1g Protein = 4 kcal, 1g Carbs = 4 kcal, 1g Fat = 9 kcal. Make absolutely sure the mathematical sum matches the total calories!
-    
-    Evaluate the meal based on their ${weightGoal} goal. 
-    
-    Return ONLY a highly accurate JSON string exactly like this structure:
-    {
-      "needs_clarification": false,
-      "calories": 0,
-      "protein": 0,
-      "carbs": 0,
-      "fat": 0,
-      "meal_type": "Breakfast/Lunch/Dinner/Snack",
-      "meal_size": "Small/Medium/Large",
-      "ai_opinion": "2-3 sentences evaluating the macro ratios of THIS meal based on their ${weightGoal} goal in ${language}.",
-      "ai_recommendation": "1 specific actionable advice for their NEXT meal today based on their remaining macros in ${language}."
-    }
+## CONTEXT
+- Current time: ${time}
+- User's weight goal: ${weightGoal.toUpperCase()}
+- Daily macro targets: ${goals.calories} kcal | ${goals.protein}g Protein | ${goals.carbs}g Carbs | ${goals.fat}g Fat
+- Already consumed today: ${consumed.calories} kcal | ${consumed.protein}g P | ${consumed.carbs}g C | ${consumed.fat}g F
 
-    CRITICAL RULE: Return ONLY pure JSON text. No markdown formatting, no \`\`\`json blocks, zero conversational text before or after the JSON.`;
+## GOAL-AWARE FEEDBACK RULES (NON-NEGOTIABLE)
+- If weight goal is "gain": a caloric surplus is REQUIRED and POSITIVE. NEVER scold the user for high calories or a surplus. Celebrate it as progress toward their goal.
+- If weight goal is "lose": gently flag significant caloric overages while staying in character.
+- If weight goal is "maintain": focus on macro balance rather than total caloric surplus/deficit.
+
+## USER INPUT
+"${text}"
+
+---
+
+## STEP 1 — VAGUENESS CHECK (NON-NEGOTIABLE)
+A portion-less food name (e.g., just "chicken", "pizza", "rice") gives you ZERO quantitative data to work with.
+IF the input lacks ANY portion indicator (grams, oz, cups, pieces, slices, handfuls, spoons, plates, servings), you MUST ask for clarification.
+Return EXACTLY: { "needs_clarification": true, "clarification_message": "<ask specifically for the gram weight or serving size, written in ${language}>" }
+
+---
+
+## STEP 2 — USDA-BASED MACRO CALCULATION (if portion is clear)
+You MUST reference verified USDA FoodData Central nutritional values as your primary source.
+
+### Calculation rules (enforce with zero exceptions):
+1. Use USDA standard values per 100g for the identified food, then scale to the stated portion.
+2. Total calories MUST equal: (protein_g × 4) + (carbs_g × 4) + (fat_g × 9). Round each macro to the nearest whole gram. Recalculate calories from the rounded macros so the math is always consistent.
+3. Account for preparation method: grilled chicken ≠ fried chicken, cooked rice ≠ dry rice.
+4. When a composite meal is described (e.g., "a burger"), break it into components, calculate each, then sum them up.
+
+### Examples of USDA baseline values to guide you:
+- Chicken breast (grilled, 100g): ~165 kcal, 31g P, 0g C, 3.6g F
+- White rice (cooked, 100g): ~130 kcal, 2.7g P, 28g C, 0.3g F
+- Egg (large, 50g): ~72 kcal, 6g P, 0.4g C, 5g F
+- Olive oil (1 tbsp, 14g): ~119 kcal, 0g P, 0g C, 13.5g F
+- Whole wheat bread (1 slice, 28g): ~69 kcal, 3.6g P, 12g C, 1g F
+
+---
+
+## OUTPUT FORMAT
+Return ONLY valid JSON (no markdown fences, no prose before or after):
+{
+  "needs_clarification": false,
+  "calories": <integer — must equal protein*4 + carbs*4 + fat*9>,
+  "protein": <integer grams>,
+  "carbs": <integer grams>,
+  "fat": <integer grams>,
+  "meal_type": "Breakfast" | "Lunch" | "Dinner" | "Snack",
+  "meal_size": "Small" | "Medium" | "Large",
+  "ai_opinion": "<2-3 sentences in ${language}, written strictly in the voice of ${persona}, evaluating this meal's macro profile relative to the user's ${weightGoal} goal and remaining daily targets. Address ${userName} by name.>",
+  "ai_recommendation": "<1 specific, actionable next-meal suggestion in ${language}, written strictly in the voice of ${persona}, based on what macros ${userName} still needs today.>"
+}`;
 
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`, {
       method: 'POST',
@@ -69,7 +92,7 @@ export async function POST(req: Request) {
     const nutrition = JSON.parse(cleanJson);
 
     return NextResponse.json(nutrition);
-    
+
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

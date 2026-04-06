@@ -131,11 +131,12 @@ export default function MonthPage() {
   useEffect(() => {
     const fetchMonthlyData = async () => {
       setIsLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
         router.push('/login');
         return;
       }
+      const user = session.user;
 
       const [
         { data: mTasksData }, { data: dTasksData }, { data: todosData }, { data: eventsData }, { data: healthData },
