@@ -237,6 +237,7 @@ function NutritionContent() {
             }),
           },
           profile: profileData || {},
+          summaryType: 'nutrition',
         })
       });
       if (!response.ok) throw new Error('API failed');

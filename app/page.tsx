@@ -850,7 +850,7 @@ export default function Home() {
 
       const response = await fetch('/api/summarize-day', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, summaryType: 'full' })
       });
 
       if (!response.ok) throw new Error('API failed');
@@ -1328,8 +1328,8 @@ export default function Home() {
                 </div>
               </div>
 
-              <div ref={calendarRef} style={{ flex: 1, borderRadius: '16px', overflowY: 'auto', overflowX: isCalendarExpanded ? 'auto' : 'hidden', backgroundColor: 'rgba(15, 15, 19, 0.5)', border: '1px solid var(--border-subtle)', display: 'flex', position: 'relative' }}>
-                <div style={{ width: '45px', flexShrink: 0, borderRight: '1px solid var(--border-subtle)', position: 'sticky', left: 0, backgroundColor: 'rgba(15, 15, 19, 0.95)', zIndex: 30, height: isCalendarExpanded ? '1479px' : '1440px' }}>
+              <div ref={calendarRef} style={{ flex: 1, borderRadius: '16px', overflowY: 'auto', overflowX: isCalendarExpanded ? 'auto' : 'hidden', backgroundColor: 'rgba(15, 15, 19, 0.5)', border: '1px solid var(--border-subtle)', display: 'grid', gridTemplateColumns: isCalendarExpanded ? `45px repeat(7, minmax(160px, 1fr))` : '45px 1fr', position: 'relative' }}>
+                <div style={{ width: '45px', borderRight: '1px solid var(--border-subtle)', position: 'sticky', left: 0, backgroundColor: 'rgba(15, 15, 19, 0.95)', zIndex: 30, height: isCalendarExpanded ? '1479px' : '1440px' }}>
                   {isCalendarExpanded && <div style={{ height: '39px', borderBottom: '1px solid var(--border-subtle)', boxSizing: 'border-box' }}></div>}
                   <div style={{ position: 'relative', height: '1440px' }}>
                     {Array.from({ length: 24 }).map((_, hour) => (
@@ -1345,7 +1345,7 @@ export default function Home() {
                   const isToday = dayDate === new Date().toISOString().split('T')[0];
 
                   return (
-                    <div key={dayDate} style={{ flex: 1, minWidth: isCalendarExpanded ? '160px' : 'auto', borderRight: '1px solid var(--border-subtle)', position: 'relative', backgroundColor: 'transparent', height: isCalendarExpanded ? '1479px' : '1440px' }}>
+                    <div key={dayDate} style={{ borderRight: '1px solid var(--border-subtle)', position: 'relative', backgroundColor: 'transparent', height: isCalendarExpanded ? '1479px' : '1440px', overflow: 'hidden' }}>
                       {isCalendarExpanded && (
                         <div style={{ position: 'sticky', top: 0, zIndex: 25, backgroundColor: isToday ? 'rgba(34, 197, 94, 0.15)' : 'rgba(15, 15, 19, 0.95)', color: isToday ? '#22c55e' : 'var(--text-secondary)', textAlign: 'center', fontSize: '12px', padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontWeight: isToday ? 'bold' : 'normal', height: '39px', boxSizing: 'border-box' }}>
                           {`${new Date(dayDate).getDate()}.${new Date(dayDate).getMonth() + 1} ${new Date(dayDate).toLocaleDateString('en-US', { weekday: 'short' })}`}
