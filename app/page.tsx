@@ -357,10 +357,14 @@ export default function Home() {
     if (!user) return;
     const payload = { text1: gratitude.text1 || null, text2: gratitude.text2 || null, text3: gratitude.text3 || null };
     if (!payload.text1 && !payload.text2 && !payload.text3) return;
-    const { data, error } = await supabase.from('daily_gratitude')
-      .upsert({ user_id: user.id, date: selectedDate, ...payload }, { onConflict: 'user_id,date' })
-      .select().single();
-    if (error) { alert("Save Error (Gratitude): " + error.message); console.error(error); }
+    const { data: existing } = await supabase.from('daily_gratitude').select('id').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
+    let data, error;
+    if (existing) {
+      ({ data, error } = await supabase.from('daily_gratitude').update(payload).eq('id', existing.id).select().single());
+    } else {
+      ({ data, error } = await supabase.from('daily_gratitude').insert([{ user_id: user.id, date: selectedDate, ...payload }]).select().single());
+    }
+    if (error) { console.error("Save Error (Gratitude):", error); }
     else if (data && !gratitude.id) setGratitude((prev: any) => ({ ...prev, id: data.id }));
   };
   const saveAllHealthMetrics = async () => {
@@ -371,10 +375,14 @@ export default function Home() {
     const qualityVal = healthMetrics.sleep_quality ?? null;
     if (sleepVal === null && weightVal === null && qualityVal === null) return;
     const payload: any = { sleep_hours: sleepVal, weight: weightVal, sleep_quality: qualityVal };
-    const { data, error } = await supabase.from('health_metrics')
-      .upsert({ user_id: user.id, date: selectedDate, ...payload }, { onConflict: 'user_id,date' })
-      .select().single();
-    if (error) { alert("Save Error (Health Metrics): " + error.message); console.error(error); return; }
+    const { data: existing } = await supabase.from('health_metrics').select('id').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
+    let data, error;
+    if (existing) {
+      ({ data, error } = await supabase.from('health_metrics').update(payload).eq('id', existing.id).select().single());
+    } else {
+      ({ data, error } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, ...payload }]).select().single());
+    }
+    if (error) { console.error("Save Error (Health Metrics):", error); return; }
     if (data && !healthMetrics.id) setHealthMetrics((prev: any) => ({ ...prev, id: data.id }));
     if (weightVal) {
       await supabase.from('user_profiles').update({ weight: weightVal }).eq('id', user.id);
@@ -412,10 +420,14 @@ export default function Home() {
       if (!user) return;
       const payload = { text1: captured.text1 || null, text2: captured.text2 || null, text3: captured.text3 || null };
       if (!payload.text1 && !payload.text2 && !payload.text3) return;
-      const { data, error } = await supabase.from('daily_gratitude')
-        .upsert({ user_id: user.id, date: capturedDate, ...payload }, { onConflict: 'user_id,date' })
-        .select().single();
-      if (error) { alert("Save Error (Gratitude): " + error.message); console.error(error); }
+      const { data: existing } = await supabase.from('daily_gratitude').select('id').eq('user_id', user.id).eq('date', capturedDate).maybeSingle();
+      let data, error;
+      if (existing) {
+        ({ data, error } = await supabase.from('daily_gratitude').update(payload).eq('id', existing.id).select().single());
+      } else {
+        ({ data, error } = await supabase.from('daily_gratitude').insert([{ user_id: user.id, date: capturedDate, ...payload }]).select().single());
+      }
+      if (error) { console.error("Save Error (Gratitude Auto):", error); }
       else if (data && !captured.id) setGratitude((prev: any) => ({ ...prev, id: data.id }));
     }, 800);
     return () => clearTimeout(timer);
@@ -434,10 +446,14 @@ export default function Home() {
       const qualityVal = captured.sleep_quality ?? null;
       if (sleepVal === null && weightVal === null && qualityVal === null) return;
       const payload: any = { sleep_hours: sleepVal, weight: weightVal, sleep_quality: qualityVal };
-      const { data, error } = await supabase.from('health_metrics')
-        .upsert({ user_id: user.id, date: capturedDate, ...payload }, { onConflict: 'user_id,date' })
-        .select().single();
-      if (error) { alert("Save Error (Health Metrics): " + error.message); console.error(error); return; }
+      const { data: existing } = await supabase.from('health_metrics').select('id').eq('user_id', user.id).eq('date', capturedDate).maybeSingle();
+      let data, error;
+      if (existing) {
+        ({ data, error } = await supabase.from('health_metrics').update(payload).eq('id', existing.id).select().single());
+      } else {
+        ({ data, error } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: capturedDate, ...payload }]).select().single());
+      }
+      if (error) { console.error("Save Error (Health Auto):", error); return; }
       if (data && !captured.id) setHealthMetrics((prev: any) => ({ ...prev, id: data.id }));
       if (weightVal) {
         await supabase.from('user_profiles').update({ weight: weightVal }).eq('id', user.id);
@@ -471,9 +487,14 @@ export default function Home() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     setHealthMetrics((prev: any) => ({ ...prev, sleep_quality: rating }));
-    const { error } = await supabase.from('health_metrics')
-      .upsert({ user_id: user.id, date: selectedDate, sleep_quality: rating }, { onConflict: 'user_id,date' });
-    if (error) { alert("Save Error (Sleep Quality): " + error.message); console.error(error); }
+    const { data: existing } = await supabase.from('health_metrics').select('id').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
+    let error;
+    if (existing) {
+      ({ error } = await supabase.from('health_metrics').update({ sleep_quality: rating }).eq('id', existing.id));
+    } else {
+      ({ error } = await supabase.from('health_metrics').insert([{ user_id: user.id, date: selectedDate, sleep_quality: rating }]));
+    }
+    if (error) { console.error("Save Error (Sleep Quality):", error); }
   };
 
   // -- Calendar Events --
@@ -853,14 +874,28 @@ export default function Home() {
         body: JSON.stringify({ ...payload, summaryType: 'full' })
       });
 
-      if (!response.ok) throw new Error('API failed');
+      if (!response.ok) {
+        const errorData = await response.text();
+        throw new Error(errorData || 'API HTTP Error ' + response.status);
+      }
       const { summary, score } = await response.json();
 
       const numericScore = Number(score) || 0;
+      
+      // Fallback to local storage
+      try {
+        window.localStorage.setItem(`ai_summary_${selectedDate}`, JSON.stringify({ summary_text: summary, score: numericScore }));
+      } catch (e) {}
 
       if (user) {
-        await supabase.from('daily_ai_summaries').delete().eq('user_id', user.id).eq('date', selectedDate);
-        await supabase.from('daily_ai_summaries').insert([{ user_id: user.id, date: selectedDate, summary_text: summary, score: numericScore }]);
+        const { data: existingSummary } = await supabase.from('daily_ai_summaries').select('id').eq('user_id', user.id).eq('date', selectedDate).maybeSingle();
+        if (existingSummary) {
+          const { error: updErr } = await supabase.from('daily_ai_summaries').update({ summary_text: summary, score: numericScore }).eq('id', existingSummary.id);
+          if (updErr) { console.error("Save Error (Daily Summary):", updErr); alert("Supabase Save Error: " + updErr.message); }
+        } else {
+          const { error: insErr } = await supabase.from('daily_ai_summaries').insert([{ user_id: user.id, date: selectedDate, summary_text: summary, score: numericScore }]);
+          if (insErr) { console.error("Insert Error (Daily Summary):", insErr); alert("Supabase Insert Error: " + insErr.message); }
+        }
       }
 
       setDailySummary(summary);
@@ -979,9 +1014,19 @@ export default function Home() {
         if (journalData) setJournalEntry({ id: journalData.id, text: journalData.text });
         else setJournalEntry({ id: null, text: '' });
 
-        if (aiSumData) {
-          setDailySummary(aiSumData.summary_text);
-          setDailyScore(aiSumData.score || 0);
+        let finalAiData = aiSumData;
+        if (!finalAiData) {
+          try {
+            const localData = window.localStorage.getItem(`ai_summary_${selectedDate}`);
+            if (localData) {
+               finalAiData = JSON.parse(localData);
+            }
+          } catch(e) {}
+        }
+        
+        if (finalAiData) {
+          setDailySummary(finalAiData.summary_text);
+          setDailyScore(finalAiData.score || 0);
         } else {
           setDailySummary(""); setDailyScore(0);
         }
@@ -1109,10 +1154,10 @@ export default function Home() {
                   if (isCalendarOpen) { input?.blur(); setIsCalendarOpen(false); }
                   else { (input as any)?.showPicker(); setIsCalendarOpen(true); }
                 }}
-                style={{ position: 'relative', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(34, 197, 94, 0.15)', padding: '8px', borderRadius: '10px', transition: 'all 0.2s' }}
+                style={{ position: 'relative', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(34, 197, 94, 0.15)', padding: '8px', borderRadius: '10px', transition: 'all 0.2s', zIndex: 10 }}
               >
                 <span style={{ fontSize: '16px' }}>📅</span>
-                <input type="date" value={selectedDate} onChange={(e) => { setSelectedDate(e.target.value); setIsCalendarOpen(false); }} onBlur={() => setIsCalendarOpen(false)} style={{ position: 'absolute', opacity: 0, inset: 0, cursor: 'pointer' }} />
+                <input type="date" value={selectedDate} onChange={(e) => { setSelectedDate(e.target.value); setIsCalendarOpen(false); }} onBlur={() => setIsCalendarOpen(false)} style={{ position: 'absolute', opacity: 0, width: '1px', height: '1px', pointerEvents: 'none', border: 0, padding: 0 }} />
               </div>
             </div>
             <button onClick={() => changeDate(1)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px 15px', borderRadius: '12px', fontSize: '18px', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--border-subtle)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'var(--bg-card)'}>→</button>

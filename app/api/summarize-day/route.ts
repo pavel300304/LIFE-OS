@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 
+export const maxDuration = 60;
+export const dynamic = 'force-dynamic';
+
 export async function POST(req: Request) {
   try {
     if (!process.env.GEMINI_API_KEY) {
@@ -192,9 +195,12 @@ The score (1–100) must reflect overall life performance across ALL tracked are
       }
     }
 
+    const rawScore = result.score;
+    const parsedScore = typeof rawScore === 'number' ? rawScore : (typeof rawScore === 'string' ? parseFloat(rawScore) : 0);
+
     return NextResponse.json({
       summary: result.summary || content,
-      score: typeof result.score === 'number' ? result.score : 0,
+      score: Number.isFinite(parsedScore) && parsedScore > 0 ? Math.round(parsedScore) : 0,
     });
   } catch (error: any) {
     console.error("Daily Summary API Error:", error);

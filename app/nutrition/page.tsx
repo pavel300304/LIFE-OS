@@ -126,8 +126,9 @@ function NutritionContent() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, time: currentTime, consumed, goals, profile: profile || {} })
       });
-      if (!response.ok) throw new Error('API request failed');
+      if (!response.ok) { const errData = await response.text(); setAiClarificationAlert("שגיאת API: " + errData); setIsAnalyzing(false); return; }
       const result = await response.json();
+      if (result.error) { setAiClarificationAlert("שגיאת AI: " + result.error); setIsAnalyzing(false); return; }
 
       if (result.needs_clarification) {
         setAiClarificationAlert(result.clarification_message);

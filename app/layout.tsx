@@ -22,7 +22,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="antialiased">
+      <body className="antialiased" suppressHydrationWarning>
         {/* Apply theme synchronously before React loads to prevent flash */}
         <script
           dangerouslySetInnerHTML={{

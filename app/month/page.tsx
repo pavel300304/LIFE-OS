@@ -139,10 +139,10 @@ export default function MonthPage() {
       const user = session.user;
 
       const [
-        { data: mTasksData }, { data: dTasksData }, { data: todosData }, { data: eventsData }, { data: healthData },
+        { data: mTasksData, error: mTasksError }, { data: dTasksData }, { data: todosData }, { data: eventsData }, { data: healthData },
         { data: routinesData }, { data: nightData }, { data: habitsData }, { data: habitLogsData },
         { data: workoutsData }, { data: nLogsData }, { data: fTransData },
-        { data: scoresData }, { data: weeklySummariesData }, { data: journalData }, { data: summaryData }
+        { data: scoresData, error: scoresError }, { data: weeklySummariesData }, { data: journalData }, { data: summaryData }
       ] = await Promise.all([
         supabase.from('tasks').select('*').eq('user_id', user.id).eq('view_mode', 'Month').gte('date', startStr).lte('date', endStr).order('created_at', { ascending: true }),
         supabase.from('tasks').select('*').eq('user_id', user.id).eq('view_mode', 'Day').gte('date', startStr).lte('date', endStr),
@@ -161,6 +161,9 @@ export default function MonthPage() {
         supabase.from('monthly_journal').select('text').eq('user_id', user.id).eq('month_start_date', startStr).maybeSingle(),
         supabase.from('monthly_ai_summaries').select('summary_text, score').eq('user_id', user.id).eq('month_start_date', startStr).maybeSingle()
       ]);
+
+      if (mTasksError) { alert("Supabase Fetch Error (monthly tasks): " + mTasksError.message); console.error("mTasksError:", mTasksError); }
+      if (scoresError) { alert("Supabase Fetch Error (daily scores): " + scoresError.message); console.error("scoresError:", scoresError); }
 
       if (mTasksData) setMonthlyTasks(mTasksData);
       if (dTasksData) setDailyTasks(dTasksData);
@@ -208,7 +211,28 @@ export default function MonthPage() {
       });
       setNutritionData(nData);
 
-      const dScores = monthDaysArray.map(day => ({ day: day.dayNum, fullDate: day.isoStr, Score: scMap.get(day.isoStr) || 0 }));
+      const dScores = monthDaysArray.map((day: any) => {
+        const sc = (scoresData || []).find((s: any) => s.date && s.date.split('T')[0] === day.isoStr);
+        let scoreVal = sc ? (sc.score ?? 0) : 0;
+        let hasSc = !!sc;
+        
+        // Fallback to localStorage if Supabase RLS blocked saving
+        if (!hasSc) {
+          try {
+             const localData = window.localStorage.getItem(`ai_summary_${day.isoStr}`);
+             if (localData) {
+               const parsed = JSON.parse(localData);
+               if (parsed && typeof parsed.score === 'number') {
+                 scoreVal = parsed.score;
+                 hasSc = true;
+               }
+             }
+          } catch(e) {}
+        }
+        
+        return { day: day.dayNum, fullDate: day.isoStr, Score: scoreVal, hasScore: hasSc };
+      });
+      console.log('[MonthPage] scoresData from Supabase:', scoresData, '| hasAny:', dScores.some(d => d.hasScore));
       setDailyScoresData(dScores);
 
       if (weeklySummariesData) {
@@ -329,7 +353,7 @@ export default function MonthPage() {
         body: JSON.stringify(payload) 
       });
       
-      if (!response.ok) throw new Error('API failed');
+      if (!response.ok) { const errData = await response.text(); alert("Fetching Scores Failed: " + errData); throw new Error(errData || 'API HTTP Error ' + response.status); }
       const { summary, score } = await response.json();
       
       if (user && summary) {
@@ -584,10 +608,10 @@ export default function MonthPage() {
               </div>
               <div 
                 onClick={(e) => {const input = e.currentTarget.querySelector('input'); (input as any)?.showPicker(); }}
-                style={{ position: 'relative', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(59, 130, 246, 0.15)', padding: '8px', borderRadius: '10px', transition: 'all 0.2s' }}
+                style={{ position: 'relative', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(59, 130, 246, 0.15)', padding: '8px', borderRadius: '10px', transition: 'all 0.2s', zIndex: 10 }}
               >
                 <span style={{ fontSize: '16px' }}>📅</span>
-                <input type="month" value={selectedDate.slice(0,7)} onChange={(e) => { const d = new Date(e.target.value); d.setDate(1); setSelectedDate(d.toISOString().split('T')[0]); }} style={{ position: 'absolute', opacity: 0, inset: 0, cursor: 'pointer', width: '100%', height: '100%' }} />
+                <input type="month" value={selectedDate.slice(0,7)} onChange={(e) => { const d = new Date(e.target.value); d.setDate(1); setSelectedDate(d.toISOString().split('T')[0]); }} style={{ position: 'absolute', opacity: 0, width: '1px', height: '1px', pointerEvents: 'none', border: 0, padding: 0 }} />
               </div>
             </div>
             <button onClick={() => changeMonth(1)} style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', cursor: 'pointer', padding: '10px 15px', borderRadius: '12px', fontSize: '18px', transition: 'all 0.2s' }}>→</button>
@@ -667,13 +691,12 @@ export default function MonthPage() {
                 </span>
              </div>
              <div style={{ flex: 1, minHeight: '260px', width: '100%' }}>
-               {dailyScoresData.some(d => d.Score > 0) ? (
-                 chartsReady && (
+                 {chartsReady && (
                    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-                      <AreaChart data={dailyScoresData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }} onClick={(state: any) => handleChartClick(state, 'dashboard')} style={{cursor: 'pointer', outline: 'none'}}>
+                      <AreaChart data={dailyScoresData} margin={{ top: 28, right: 10, left: -20, bottom: 0 }} onClick={(state: any) => handleChartClick(state, 'dashboard')} style={{cursor: 'pointer', outline: 'none'}}>
                          <defs>
-                            <linearGradient id="colorScore" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3}/>
+                            <linearGradient id="monthColorScore" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#a855f7" stopOpacity={0.35}/>
                               <stop offset="95%" stopColor="#a855f7" stopOpacity={0}/>
                             </linearGradient>
                          </defs>
@@ -681,16 +704,42 @@ export default function MonthPage() {
                          <XAxis dataKey="day" stroke="#64748b" fontSize={10} tickLine={false} axisLine={false} minTickGap={10} />
                          <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
                          <RechartsTooltip content={<CustomTooltip />} wrapperStyle={{ pointerEvents: 'none' }} />
-                         <Area type="monotone" dataKey="Score" stroke="#a855f7" strokeWidth={3} fillOpacity={1} fill="url(#colorScore)" activeDot={{ onClick: (e: any, payload: any) => handleChartClick(payload, 'dashboard'), cursor: 'pointer', r: 6 } as any} />
+                         <Area
+                           type="monotone"
+                           dataKey="Score"
+                           stroke="#a855f7"
+                           strokeWidth={3}
+                           fillOpacity={1}
+                           fill="url(#monthColorScore)"
+                           label={(props: any) => {
+                             const { x, y, value, index } = props;
+                             if (!dailyScoresData[index]?.hasScore && value === 0) return null;
+                             // Only show label every 5 days to avoid clutter in month view
+                             if (index % 3 !== 0 && index !== dailyScoresData.length - 1) return null;
+                             const color = value >= 80 ? '#22c55e' : value >= 50 ? '#eab308' : '#ef4444';
+                             return (
+                               <text x={x} y={y - 8} fill={color} fontSize={10} fontWeight="bold" textAnchor="middle">
+                                 {value}
+                               </text>
+                             );
+                           }}
+                           dot={(props: any) => {
+                             const { cx, cy, index } = props;
+                             const d = dailyScoresData[index];
+                             if (!d?.hasScore && d.Score === 0) return <circle key={`mdot-${index}`} cx={cx} cy={cy} r={2} fill="rgba(168,85,247,0.15)" stroke="none" />;
+                             const color = d.Score >= 80 ? '#22c55e' : d.Score >= 50 ? '#eab308' : '#ef4444';
+                             return (
+                               <g key={`mdot-g-${index}`}>
+                                 <circle cx={cx} cy={cy} r={6} fill={color} fillOpacity={0.2} />
+                                 <circle cx={cx} cy={cy} r={4} fill={color} stroke="white" strokeWidth={1.5} />
+                               </g>
+                             );
+                           }}
+                           activeDot={{ onClick: (e: any, payload: any) => handleChartClick(payload, 'dashboard'), cursor: 'pointer', r: 6 } as any}
+                         />
                       </AreaChart>
                    </ResponsiveContainer>
-                 )
-               ) : (
-                 <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '1px dashed rgba(255,255,255,0.1)', borderRadius: '16px' }}>
-                    <span style={{ fontSize: '24px', opacity: 0.5, marginBottom: '8px' }}>🤖</span>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '13px', fontWeight: '500' }}>No daily scores yet</span>
-                 </div>
-               )}
+                 )}
              </div>
           </div>
 
